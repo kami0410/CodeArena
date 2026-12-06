@@ -1,0 +1,12 @@
+import fs from 'node:fs';
+import { duel, close } from './pool.mjs';
+import { build } from './build.mjs';
+const [mode, pj = '{}', netF = '', n = 8, opp = 'opus', base = 3000] = process.argv.slice(2);
+const { DEFAULT } = await import(`./${mode}-params.mjs`);
+const oppB = { name: opp, code: fs.readFileSync(opp.includes('/') ? opp : process.env.HOME + `/work/ci/bots/${mode}/${opp}.js`, 'utf8') };
+const sup = { name: 'super', code: build(mode, { ...DEFAULT, ...JSON.parse(pj) }, netF ? fs.readFileSync(netF, 'utf8') : null) };
+const seeds = Array.from({ length: +n }, (_, i) => +base + i * 7919);
+const t = Date.now();
+const s = await duel(mode, sup, oppB, seeds, +(process.env.TMO || 1000));
+console.log(mode, pj, netF, 'vs', opp, `${s.w}-${s.d}-${s.l} margin ${s.margin.toFixed(2)} slow ${s.slowA} slowest ${s.slowestA} to ${s.toA} err ${s.errA} ${s.errSample || ''} ${((Date.now() - t) / 1000) | 0}s`);
+close();

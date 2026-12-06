@@ -1,0 +1,456 @@
+{
+  "modes": {
+    "snake": {
+      "solo": {
+        "opus": {
+          "veteran": {
+            "w": 12,
+            "d": 0,
+            "l": 0,
+            "slowestMs": 15.2,
+            "errors": 0
+          },
+          "rookie": {
+            "w": 6,
+            "d": 0,
+            "l": 0,
+            "slowestMs": 14,
+            "errors": 0
+          }
+        },
+        "sonnet": {
+          "veteran": {
+            "w": 12,
+            "d": 0,
+            "l": 0,
+            "slowestMs": 31.4,
+            "errors": 0
+          },
+          "rookie": {
+            "w": 6,
+            "d": 0,
+            "l": 0,
+            "slowestMs": 10.8,
+            "errors": 0
+          }
+        },
+        "haiku": {
+          "veteran": {
+            "w": 12,
+            "d": 0,
+            "l": 0,
+            "slowestMs": 12.5,
+            "errors": 0
+          },
+          "rookie": {
+            "w": 6,
+            "d": 0,
+            "l": 0,
+            "slowestMs": 6.7,
+            "errors": 0
+          }
+        }
+      },
+      "pairs": {
+        "opus-sonnet": {
+          "w": 10,
+          "d": 0,
+          "l": 2,
+          "slowA": 22.5,
+          "slowB": 15.9
+        },
+        "opus-haiku": {
+          "w": 11,
+          "d": 0,
+          "l": 1,
+          "slowA": 14.9,
+          "slowB": 11.3
+        },
+        "sonnet-haiku": {
+          "w": 2,
+          "d": 7,
+          "l": 3,
+          "slowA": 25.9,
+          "slowB": 13.7
+        }
+      }
+    },
+    "tank": {
+      "solo": {
+        "opus": {
+          "veteran": {
+            "w": 12,
+            "d": 0,
+            "l": 0,
+            "slowestMs": 8.3,
+            "errors": 0
+          },
+          "rookie": {
+            "w": 6,
+            "d": 0,
+            "l": 0,
+            "slowestMs": 23.5,
+            "errors": 0
+          }
+        },
+        "sonnet": {
+          "veteran": {
+            "w": 6,
+            "d": 5,
+            "l": 1,
+            "slowestMs": 12.3,
+            "errors": 0
+          },
+          "rookie": {
+            "w": 6,
+            "d": 0,
+            "l": 0,
+            "slowestMs": 9,
+            "errors": 0
+          }
+        },
+        "haiku": {
+          "veteran": {
+            "w": 9,
+            "d": 3,
+            "l": 0,
+            "slowestMs": 5.9,
+            "errors": 0
+          },
+          "rookie": {
+            "w": 6,
+            "d": 0,
+            "l": 0,
+            "slowestMs": 4.5,
+            "errors": 0
+          }
+        }
+      },
+      "pairs": {
+        "opus-sonnet": {
+          "w": 2,
+          "d": 9,
+          "l": 1,
+          "slowA": 35.9,
+          "slowB": 42.8
+        },
+        "opus-haiku": {
+          "w": 7,
+          "d": 4,
+          "l": 1,
+          "slowA": 27.6,
+          "slowB": 4.4
+        },
+        "sonnet-haiku": {
+          "w": 2,
+          "d": 9,
+          "l": 1,
+          "slowA": 58.9,
+          "slowB": 28.8
+        }
+      }
+    },
+    "cycles": {
+      "solo": {
+        "opus": {
+          "veteran": {
+            "w": 12,
+            "d": 0,
+            "l": 0,
+            "slowestMs": 23.7,
+            "errors": 0
+          },
+          "rookie": {
+            "w": 5,
+            "d": 0,
+            "l": 1,
+            "slowestMs": 13,
+            "errors": 0
+          }
+        },
+        "sonnet": {
+          "veteran": {
+            "w": 9,
+            "d": 0,
+            "l": 3,
+            "slowestMs": 7.9,
+            "errors": 0
+          },
+          "rookie": {
+            "w": 6,
+            "d": 0,
+            "l": 0,
+            "slowestMs": 9.2,
+            "errors": 0
+          }
+        },
+        "haiku": {
+          "veteran": {
+            "w": 8,
+            "d": 2,
+            "l": 2,
+            "slowestMs": 14.4,
+            "errors": 0
+          },
+          "rookie": {
+            "w": 6,
+            "d": 0,
+            "l": 0,
+            "slowestMs": 13.5,
+            "errors": 0
+          }
+        }
+      },
+      "pairs": {
+        "opus-sonnet": {
+          "w": 9,
+          "d": 1,
+          "l": 2,
+          "slowA": 17.5,
+          "slowB": 7.5
+        },
+        "opus-haiku": {
+          "w": 8,
+          "d": 2,
+          "l": 2,
+          "slowA": 13.4,
+          "slowB": 11.9
+        },
+        "sonnet-haiku": {
+          "w": 1,
+          "d": 1,
+          "l": 10,
+          "slowA": 7.7,
+          "slowB": 26.1
+        }
+      }
+    },
+    "bomb": {
+      "solo": {
+        "opus": {
+          "veteran": {
+            "w": 14,
+            "d": 1,
+            "l": 1,
+            "slowestMs": 15.7,
+            "errors": 0
+          },
+          "rookie": {
+            "w": 8,
+            "d": 0,
+            "l": 0,
+            "slowestMs": 9.6,
+            "errors": 0
+          }
+        },
+        "sonnet": {
+          "veteran": {
+            "w": 15,
+            "d": 0,
+            "l": 1,
+            "slowestMs": 5.3,
+            "errors": 0
+          },
+          "rookie": {
+            "w": 8,
+            "d": 0,
+            "l": 0,
+            "slowestMs": 2.4,
+            "errors": 0
+          }
+        },
+        "haiku": {
+          "veteran": {
+            "w": 12,
+            "d": 0,
+            "l": 4,
+            "slowestMs": 6.6,
+            "errors": 0
+          },
+          "rookie": {
+            "w": 7,
+            "d": 1,
+            "l": 0,
+            "slowestMs": 7.3,
+            "errors": 0
+          }
+        }
+      },
+      "pairs": {
+        "opus-sonnet": {
+          "w": 6,
+          "d": 9,
+          "l": 1,
+          "slowA": 11.6,
+          "slowB": 4.4
+        },
+        "opus-haiku": {
+          "w": 13,
+          "d": 0,
+          "l": 3,
+          "slowA": 10.1,
+          "slowB": 7.6
+        },
+        "sonnet-haiku": {
+          "w": 11,
+          "d": 0,
+          "l": 5,
+          "slowA": 44.4,
+          "slowB": 38.3
+        }
+      }
+    },
+    "soccer": {
+      "solo": {
+        "opus": {
+          "veteran": {
+            "w": 7,
+            "d": 5,
+            "l": 0,
+            "slowestMs": 60.2,
+            "errors": 7
+          },
+          "rookie": {
+            "w": 6,
+            "d": 0,
+            "l": 0,
+            "slowestMs": 35.1,
+            "errors": 3
+          }
+        },
+        "sonnet": {
+          "veteran": {
+            "w": 8,
+            "d": 4,
+            "l": 0,
+            "slowestMs": 9.4,
+            "errors": 0
+          },
+          "rookie": {
+            "w": 5,
+            "d": 1,
+            "l": 0,
+            "slowestMs": 1.7,
+            "errors": 0
+          }
+        },
+        "haiku": {
+          "veteran": {
+            "w": 1,
+            "d": 3,
+            "l": 8,
+            "slowestMs": 32.5,
+            "errors": 0
+          },
+          "rookie": {
+            "w": 4,
+            "d": 1,
+            "l": 1,
+            "slowestMs": 12.6,
+            "errors": 0
+          }
+        }
+      },
+      "pairs": {
+        "opus-sonnet": {
+          "w": 7,
+          "d": 4,
+          "l": 1,
+          "slowA": 66.2,
+          "slowB": 22.9
+        },
+        "opus-haiku": {
+          "w": 11,
+          "d": 1,
+          "l": 0,
+          "slowA": 32.6,
+          "slowB": 4.8
+        },
+        "sonnet-haiku": {
+          "w": 8,
+          "d": 3,
+          "l": 1,
+          "slowA": 5.6,
+          "slowB": 1.6
+        }
+      }
+    },
+    "planets": {
+      "solo": {
+        "opus": {
+          "veteran": {
+            "w": 12,
+            "d": 0,
+            "l": 0,
+            "slowestMs": 2.3,
+            "errors": 0
+          },
+          "rookie": {
+            "w": 6,
+            "d": 0,
+            "l": 0,
+            "slowestMs": 1.6,
+            "errors": 0
+          }
+        },
+        "sonnet": {
+          "veteran": {
+            "w": 10,
+            "d": 0,
+            "l": 2,
+            "slowestMs": 1.7,
+            "errors": 0
+          },
+          "rookie": {
+            "w": 6,
+            "d": 0,
+            "l": 0,
+            "slowestMs": 1.4,
+            "errors": 0
+          }
+        },
+        "haiku": {
+          "veteran": {
+            "w": 12,
+            "d": 0,
+            "l": 0,
+            "slowestMs": 1.7,
+            "errors": 0
+          },
+          "rookie": {
+            "w": 6,
+            "d": 0,
+            "l": 0,
+            "slowestMs": 1.6,
+            "errors": 0
+          }
+        }
+      },
+      "pairs": {
+        "opus-sonnet": {
+          "w": 12,
+          "d": 0,
+          "l": 0,
+          "slowA": 4.3,
+          "slowB": 7.4
+        },
+        "opus-haiku": {
+          "w": 10,
+          "d": 0,
+          "l": 2,
+          "slowA": 1.9,
+          "slowB": 1.9
+        },
+        "sonnet-haiku": {
+          "w": 7,
+          "d": 0,
+          "l": 5,
+          "slowA": 10.9,
+          "slowB": 2
+        }
+      }
+    }
+  },
+  "updatedAt": 1796372176098,
+  "seeds": 8
+}

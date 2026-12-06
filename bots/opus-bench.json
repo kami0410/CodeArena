@@ -1,0 +1,104 @@
+{
+  "updatedAt": 1796439599007,
+  "seedsPerOpponent": 10,
+  "modes": {
+    "tank": {
+      "veteran": {
+        "w": 20,
+        "d": 0,
+        "l": 0,
+        "slowestMs": 19.5
+      },
+      "rookie": {
+        "w": 10,
+        "d": 0,
+        "l": 0,
+        "slowestMs": 7.2
+      }
+    },
+    "cycles": {
+      "veteran": {
+        "w": 20,
+        "d": 0,
+        "l": 0,
+        "slowestMs": 18.9
+      },
+      "rookie": {
+        "w": 10,
+        "d": 0,
+        "l": 0,
+        "slowestMs": 24.6
+      }
+    },
+    "bomb": {
+      "veteran": {
+        "w": 18,
+        "d": 1,
+        "l": 1,
+        "slowestMs": 10.2
+      },
+      "rookie": {
+        "w": 10,
+        "d": 0,
+        "l": 0,
+        "slowestMs": 12.1
+      }
+    },
+    "soccer": {
+      "veteran": {
+        "w": 14,
+        "d": 5,
+        "l": 1,
+        "slowestMs": 19.5
+      },
+      "rookie": {
+        "w": 10,
+        "d": 0,
+        "l": 0,
+        "slowestMs": 12.6
+      }
+    },
+    "planets": {
+      "veteran": {
+        "w": 20,
+        "d": 0,
+        "l": 0,
+        "slowestMs": 4.7
+      },
+      "rookie": {
+        "w": 10,
+        "d": 0,
+        "l": 0,
+        "slowestMs": 1.5
+      }
+    },
+    "snake": {
+      "veteran": {
+        "w": 20,
+        "d": 0,
+        "l": 0,
+        "slowestMs": 18
+      },
+      "rookie": {
+        "w": 10,
+        "d": 0,
+        "l": 0,
+        "slowestMs": 18.2
+      }
+    },
+    "crystal": {
+      "veteran": {
+        "w": 18,
+        "d": 0,
+        "l": 2,
+        "slowestMs": 16
+      },
+      "rookie": {
+        "w": 10,
+        "d": 0,
+        "l": 0,
+        "slowestMs": 8.9
+      }
+    }
+  }
+}

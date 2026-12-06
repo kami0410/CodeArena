@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff1c2"/><stop offset=".45" stop-color="#f0c665"/><stop offset="1" stop-color="#9d6a22"/></linearGradient>
+    <linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#231d2a"/><stop offset="1" stop-color="#0c0a10"/></linearGradient>
+    <linearGradient id="lava" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0b8"/><stop offset=".5" stop-color="#ff9a3a"/><stop offset="1" stop-color="#c2361c"/></linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".42" r=".5"><stop offset="0" stop-color="#ff8a3a" stop-opacity=".55"/><stop offset="1" stop-color="#ff8a3a" stop-opacity="0"/></radialGradient>
+  </defs>
+  <path d="M32 2.5 58 17v30L32 61.5 6 47V17z" fill="url(#fill)" stroke="url(#rim)" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="32" cy="27" r="20" fill="url(#glow)"/>
+  <path d="M14 44h36l-9.5-15.5-3.2 2.4L32 22.5l-5.3 8.4-3.2-2.4z" fill="#3a2f3e" stroke="#120e15" stroke-width="1"/>
+  <path d="M28.6 28.2 32 22.5l3.4 5.7-1.8 1.2L32 35l-1.6-5.6z" fill="url(#lava)"/>
+  <circle cx="35.5" cy="15.5" r="1.8" fill="#ffc46b"/><circle cx="29" cy="12.5" r="1.2" fill="#ff9a3a"/>
+  <path d="M14 44h36" stroke="url(#rim)" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M15.5 25 10.5 32l5 7M48.5 25l5 7-5 7" fill="none" stroke="url(#rim)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

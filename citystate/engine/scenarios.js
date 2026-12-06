@@ -1,0 +1,82 @@
+// 剧本关：固定种子、特殊开局、明确目标。真人总坐 A 座（第一位），其余席位是规则型城主。
+// setup(state) 在 createState 之后改开局；goal 判定过关：place（名次，0 = 第一）、win（必须用这种霸业获胜）、dragon（必须屠龙或驭龙）。
+export const SCENARIOS = [
+  {
+    id: 'rebirth', name: '残城复兴', level: 1, seed: 'rebirth-1',
+    intro: '一场大火烧掉了金狮城的粮仓和半座城。你只剩首都、一点存粮和几个兵，邻居们却兵强马壮。用 16 年把金狮城重新扶上全岛第一。',
+    goalText: '16 年期满时得分第一（或提前成就霸业）',
+    players: 4, years: 16, victories: ['conquest', 'arcane', 'renown', 'council'],
+    bots: ['steward', 'rookie', 'steward'],
+    goal: { place: 0 },
+    setup(state) {
+      const a = state.cities.A;
+      Object.assign(a, { gold: 12, food: 8, pop: 7, troops: 6, stability: 52 });
+      for (const r of Object.values(state.regions)) if (r.owner === 'A' && r.type !== 'capital') { r.owner = null; r.acquired = null; }
+    },
+  },
+  {
+    id: 'pincer', name: '两王夹击', level: 3, seed: 'pincer-7',
+    intro: '左右两位邻居都是野心勃勃的皇上，彼此远交近攻，正等着瓜分你。好在先王留下了城墙、兵营和一支精兵。撑过 14 年，至少要排到全岛第二。',
+    goalText: '14 年期满时得分不低于第二名，并且首都没有陷落',
+    players: 4, years: 14, victories: ['conquest', 'arcane', 'renown', 'council'],
+    bots: ['emperor', 'steward', 'emperor'],
+    goal: { place: 1, alive: true },
+    setup(state) {
+      const a = state.cities.A;
+      a.buildings.push('walls', 'barracks');
+      Object.assign(a, { gold: 60, troops: 24 });
+    },
+  },
+  {
+    id: 'dragonbane', name: '屠龙令', level: 2, seed: 'dragon-3',
+    intro: '灰烬巨龙连年袭扰三城，长老会颁下屠龙令：谁斩杀或收服巨龙，谁就是全岛的英雄。你的城离龙巢最近，兵营也早已建好。',
+    goalText: '12 年内斩杀或收服巨龙，并且期满时得分第一',
+    players: 3, years: 12, victories: ['conquest', 'arcane', 'renown', 'council'],
+    bots: ['steward', 'steward'],
+    goal: { place: 0, dragon: true },
+    setup(state) {
+      const a = state.cities.A;
+      a.buildings.push('barracks');
+      Object.assign(a, { troops: 22, gold: 40 });
+    },
+  },
+  {
+    id: 'council', name: '盟主之路', level: 5, seed: 'council-5',
+    intro: '五城并立，只认一种霸业：列国会盟。你已经当过三届盟主，手握三枚盟主印。青蛇城是你的盟友，银鹰城和紫鸮城都欠你人情。再拿两枚，列国就奉你为共主——别让别人先集齐，也别让盟友离你而去。',
+    goalText: '20 年内以「列国盟主」获胜（集齐 5 枚盟主印）',
+    players: 5, years: 20, victories: ['council'],
+    bots: ['rookie', 'emperor', 'steward', 'rookie'],
+    goal: { place: 0, win: 'council' },
+    setup(state) {
+      Object.assign(state.cities.A, { seals: 3, prestige: 10, gold: 70 });
+      // 上一届留下的人情：和青蛇城结了盟，和银鹰城、紫鸮城通商且互不侵犯
+      state.treaties.push({ type: 'alliance', a: 'A', b: 'D', since: 0 }, { type: 'pact', a: 'A', b: 'E', since: 0 }, { type: 'peace', a: 'A', b: 'E', since: 0 }, { type: 'pact', a: 'A', b: 'B', since: 0 }, { type: 'peace', a: 'A', b: 'B', since: 0 });
+    },
+  },
+  {
+    id: 'stargate', name: '星门竞速', level: 4, seed: 'stargate-2',
+    intro: '星辰图书馆的学者带来消息：对岸的皇上已经在筹建星界之门。你的法师塔和图书馆都已落成，奥术领先两级。这是一场没有第二名的竞速，不限年数，直到有人飞升。',
+    goalText: '抢在所有对手之前以「星界飞升」获胜（无尽模式）',
+    players: 4, endless: true, victories: ['arcane'],
+    bots: ['steward', 'emperor', 'steward'],
+    goal: { place: 0, win: 'arcane' },
+    setup(state) {
+      const a = state.cities.A;
+      a.buildings.push('tower', 'library');
+      Object.assign(a, { research: 20, mana: 16, gold: 60 });
+      state.cities.C.buildings.push('tower');
+    },
+  },
+];
+
+export const scenarioById = (id) => SCENARIOS.find((s) => s.id === id) || null;
+
+// 终局判定：真人（A 座）有没有完成目标。place：placeOrder 里的名次
+export function scenarioMet(sc, { place, alive, won, winnerType, feats }) {
+  const g = sc.goal || {};
+  if (g.place != null && place > g.place) return false;
+  if (g.alive && !alive) return false;
+  if (g.win && !(won && winnerType === g.win)) return false;
+  if (g.dragon && !(feats?.dragon > 0)) return false;
+  return true;
+}

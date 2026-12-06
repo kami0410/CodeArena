@@ -1,0 +1,17 @@
+{
+  "name": "code-arena",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "AI 代码角斗场：让 DeepSeek 写对战程序，一代代进化",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node scripts/selftest.js",
+    "test:props": "node tests/props/run.js",
+    "test:props:regress": "node tests/props/regress.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
