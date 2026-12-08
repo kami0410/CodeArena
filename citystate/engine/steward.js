@@ -233,9 +233,10 @@ export const steward = {
     }
     // 研究：要攒图书馆的法力就留 20；有人在冲飞升时留够一发破法咒
     const hold = racer && L >= 2 ? spellCost(state, 'dispel') : 0;
-    const keep = Math.max(!has(c, 'library') && L >= 1 ? 20 : 6, hold);
+    const wardKeep = spellCost(state, 'ward');
+    const keep = Math.max(!has(c, 'library') && L >= 1 ? 20 : wardKeep, hold);
     if (L < 3 && mana > keep) out.research = mana - keep;
-    else if (has(c, 'gate') && mana > Math.max(6, hold)) out.research = mana - Math.max(6, hold);
+    else if (has(c, 'gate') && mana > Math.max(wardKeep, hold)) out.research = mana - Math.max(wardKeep, hold);
     if (gold - saving >= 45) { out.academy_bid = 6 + R.int(0, 5); gold -= out.academy_bid; }
     if (gold - saving >= 55) { out.festival = true; gold -= ECON.festivalGold; }
 

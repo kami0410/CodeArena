@@ -915,7 +915,7 @@ export function resolveYear(prev, { offers = [], decisions = {}, rejects = {}, d
       if (purge.has(x)) {
         for (const k of Object.keys(f)) if (k !== x) f[k] = Math.floor(f[k] * (1 - FAITH.purgeCut));
         c.purgedAt = Y;
-        add('faith', `${nm(x)}肃清异端，城里的外来教义少了四分之一。`, [x]);
+        add('faith', `${nm(x)}肃清异端，城里的外来教义少了三分之一。`, [x]);
       }
     }
     for (const p of preach) {

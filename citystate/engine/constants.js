@@ -17,38 +17,37 @@ export const DEFAULT_YEARS = 16;
 // 胜利方式。限年模式下最后一年结束仍无人达成，按得分定胜负；无尽模式没有年数上限，只能靠这些方式分出胜负。
 export const VICTORIES = {
   conquest: { name: '武功一统', short: '征服', desc: '攻破所有其他城邦的首都，成为岛上唯一的城邦' },
-  arcane: { name: '星界飞升', short: '飞升', desc: '奥术 3 级、建成星辰图书馆后才能建星界之门；门开之后研究点注入飞升仪式，飞升进度满 450 即获胜' },
-  renown: { name: '万邦来朝', short: '声望', desc: '建成朝觐大殿后，年底声望 ≥300 且至少是其他每座城邦的 1.3 倍，连续 3 年' },
-  council: { name: '列国盟主', short: '会盟', desc: '每 5 年召开一次列国会盟（至少 3 座城邦在场），各城投票推举盟主，光靠拉票当不上；先集齐 3 枚盟主印者获胜' },
+  arcane: { name: '星界飞升', short: '飞升', desc: '奥术 3 级、建成星辰图书馆后才能建星界之门；门开之后研究点注入飞升仪式，飞升进度满 520 即获胜' },
+  renown: { name: '万邦来朝', short: '声望', desc: '建成朝觐大殿后，年底声望 ≥220 且至少是其他每座城邦的 1.3 倍，连续 2 年' },
+  council: { name: '列国盟主', short: '会盟', desc: '每 4 年召开一次列国会盟（至少 3 座城邦在场），各城投票推举盟主，光靠拉票当不上；先集齐 3 枚盟主印者获胜' },
   faith: { name: '圣堂传教', short: '传教', desc: '建成大教堂后可向别城传教；建成万民圣堂后，年底你的教义在其他每座在场城邦都占主导，连续 2 年' },
-  trade: { name: '商路垄断', short: '商路', desc: '建成万商港后，年底与其他每座在场城邦（至少 2 座；其他城邦有 4 座以上时可差 1 座）都有通商条约、自己没被制裁，且金币 ≥300，年底达成即获胜' },
+  trade: { name: '商路垄断', short: '商路', desc: '建成万商港后，年底与其他每座在场城邦（至少 2 座；其他城邦有 4 座以上时可差 1 座）都有通商条约、自己没被制裁，且金币 ≥520，年底达成即获胜' },
 };
 export const VICTORY_ORDER = ['conquest', 'arcane', 'renown', 'council', 'faith', 'trade'];
 export const WIN = {
-  ascension: 450, // 飞升进度（2026-12 平衡：300→450，飞升太容易）
-  renownMin: 300, // 万邦来朝：声望下限（还得先建成朝觐大殿）
-  renownRatio: 1.3, // 2026-12 平衡：1.5→1.3 // 至少是其他每座存活城邦声望的这么多倍
-  renownYears: 3, // 连续年数
-  councilEvery: 5, // 第 5、10、15……年召开会盟
+  ascension: 520, // 飞升进度（2026-12 平衡：450→520，搭配破法 45 与结界 7 魔，避免星界飞升无脑速通）
+  renownMin: 220, // 万邦来朝：声望下限（还得先建成朝觐大殿；300→220）
+  renownRatio: 1.3, // 至少是其他每座存活城邦声望的这么多倍
+  renownYears: 2, // 连续年数（3→2，与其他和平胜利节奏对齐）
+  councilEvery: 4, // 第 4、8、12……年召开会盟（5→4，让列国盟主真正可达）
   councilMin: 3, // 至少这么多座城邦在场才召开
-  seals: 3, // 盟主印（2026-12 平衡：5→3，六城投票太分散）
+  seals: 3, // 盟主印
   councilRealVotes: 1, // 当选盟主至少要有这么多张别国投的票（光靠拉票不算）
-  councilPrestige: 5, // 当选盟主的声望
-  lobbyGold: 25, // 每张拉票的价钱
+  councilPrestige: 8, // 当选盟主的声望（5→8）
+  lobbyGold: 20, // 每张拉票的价钱（25→20）
   lobbyMax: 1,
-  dispel: 30, // 破法咒削减的飞升进度（2026-12 平衡：20→30）
-  milestones: [225, 360], // 飞升进度越过这些值时全岛都会看到
+  dispel: 45, // 破法咒削减的飞升进度（30→45，让反制飞升真正有效）
+  milestones: [260, 420], // 飞升进度越过这些值时全岛都会看到
   faithYears: 2, // 圣堂传教：连续年数
-  tradeGold: 300, // 商路垄断：年底金币下限（2026-12 平衡：200→300）
-  tradeYears: 1, // 2026-12 平衡：2→1（规则型城主会抢先废约，连续 2 年几乎不可能）
+  tradeGold: 520, // 商路垄断：年底金币下限（300→520，防止万商港建成后过早偷鸡）
+  tradeYears: 1, // 规则型城主会抢先废约，连续 2 年几乎不可能
   tradeMinPartners: 2,
-  tradeSpare: 1, // 其他城邦有 4 座以上时，可以差这么多座没通商（2026-12 平衡）
+  tradeSpare: 1, // 其他城邦有 4 座以上时，可以差这么多座没通商
 };
 // 传教：preach 列出目标城邦，每处花 preachGold 金，给自己的教义在那座城加 preachPower 点（有万民圣堂再加 sanctumPower）。
-// 每座城自己的信仰每年 +home（有大教堂再 +cathedralHome，有圣堂再 +sanctumHome）。purge 花 purgeGold 金把城里的外来教义砍半。
+// 每座城自己的信仰每年 +home（有大教堂再 +cathedralHome，有圣堂再 +sanctumHome）。purge 花 purgeGold 金把城里的外来教义砍掉三分之一。
 // 某个外来教义的点数 ≥min、超过本城信仰、且是外来教义里最高的，就算在这座城「占主导」。外来教义每年自然衰减 decay。
-// 2026-12 平衡：所有教义每年按比例衰减 fade（本城信仰不再无限累积，到 60～100 左右封顶），每年可传教 3 座，肃清异端每 purgeEvery 年一次、砍掉四分之一；外来教义追平本城信仰即可占主导。
-export const FAITH = { preachGold: 8, maxPreach: 3, preachPower: 7, sanctumPower: 4, home: 2, cathedralHome: 3, sanctumHome: 3, purgeGold: 10, purgeCut: 1 / 4, purgeEvery: 4, min: 30, decay: 1, fade: 0.08, start: 10 };
+export const FAITH = { preachGold: 8, maxPreach: 3, preachPower: 6, sanctumPower: 4, home: 2, cathedralHome: 3, sanctumHome: 3, purgeGold: 10, purgeCut: 1 / 3, purgeEvery: 3, min: 30, decay: 1, fade: 0.08, start: 10 };
 export const STALEMATE = { from: 60, quiet: 30 }; // 无尽模式：第 60 年以后连续 30 年没有一块地易主，按得分收场
 export const ENDLESS_SAFETY = 200; // 无尽模式的保险：极端情况下（比如全是只会照章办事的新手）第 200 年末按得分收场
 export const ERA = 16; // 无尽模式每 16 年重新发一副灾异牌
@@ -95,12 +94,12 @@ export const BUILDINGS = {
   workshop: { name: '工坊', gold: 30, mana: 0, needChamps: true, desc: '本城的试炼场冠军升一档（新兵→老兵→Haiku→Sonnet→Opus），决斗和试炼大会都更占优。只在开启决斗裁决或群雄纪元的对局里能建' },
   library: { name: '星辰图书馆', gold: 100, mana: 20, needArcane: 1, wonder: true, desc: '奇观：建成时声望 +15，此后每年声望 +2、研究 +3' },
   arena: { name: '骑士比武场', gold: 80, mana: 0, wonder: true, desc: '奇观：建成时声望 +10，此后每年声望 +1、民心 +3' },
-  gate: { name: '星界之门', gold: 200, mana: 25, needArcane: 3, needBuild: ['library'], wonder: true, victory: 'arcane', desc: `奇观：建成时声望 +10，此后每年研究 +4；从建成这年起，本城得到的研究点全部改记为飞升进度（满 ${WIN.ascension} 即星界飞升获胜）` },
+  gate: { name: '星界之门', gold: 220, mana: 30, needArcane: 3, needBuild: ['library'], wonder: true, victory: 'arcane', desc: `奇观：建成时声望 +10，此后每年研究 +3；从建成这年起，本城得到的研究点全部改记为飞升进度（满 ${WIN.ascension} 即星界飞升获胜）` },
   colossus: { name: '黄金巨像', gold: 110, mana: 0, needBuild: ['market'], wonder: true, desc: '奇观：建成时声望 +12，此后每年金币 +6、声望 +1' },
   garden: { name: '空中花园', gold: 90, mana: 8, needBuild: ['granary'], wonder: true, desc: '奇观：建成时声望 +10，此后每年民心 +3、住房 +3' },
-  sanctum: { name: '万民圣堂', gold: 150, mana: 10, needBuild: ['cathedral'], wonder: true, victory: 'faith', desc: '奇观：建成时声望 +10，此后每年声望 +1；本城每次传教多 +4 点、本城信仰每年再 +3。圣堂传教必须先有它' },
-  emporium: { name: '万商港', gold: 160, mana: 0, needBuild: ['market', 'harbor'], wonder: true, victory: 'trade', desc: '奇观：建成时声望 +8；此后每个通商条约每年再 +3 金。商路垄断必须先有它' },
-  hall: { name: '朝觐大殿', gold: 180, mana: 0, needPrestige: 120, wonder: true, victory: 'renown', desc: '奇观：建成时声望 +10，此后每年声望 +2。各国使节只来有朝觐大殿的城邦——没有它，声望再高也成不了万邦来朝' },
+  sanctum: { name: '万民圣堂', gold: 165, mana: 12, needBuild: ['cathedral'], wonder: true, victory: 'faith', desc: '奇观：建成时声望 +10，此后每年声望 +1；本城每次传教多 +4 点、本城信仰每年再 +3。圣堂传教必须先有它' },
+  emporium: { name: '万商港', gold: 180, mana: 0, needBuild: ['market', 'harbor'], wonder: true, victory: 'trade', desc: '奇观：建成时声望 +8；此后每个通商条约每年再 +3 金。商路垄断必须先有它' },
+  hall: { name: '朝觐大殿', gold: 160, mana: 0, needPrestige: 100, wonder: true, victory: 'renown', desc: '奇观：建成时声望 +10，此后每年声望 +2。各国使节只来有朝觐大殿的城邦——没有它，声望再高也成不了万邦来朝' },
 };
 export const BUILD_ORDER = ['granary', 'market', 'walls', 'barracks', 'tower', 'cathedral', 'harbor', 'workshop', 'library', 'arena', 'colossus', 'garden', 'sanctum', 'emporium', 'gate', 'hall'];
 
@@ -108,10 +107,10 @@ export const ARCANE = [0, 8, 20, 40]; // 研究点达到这些值时奥术升到
 export const SPELLS = {
   bless: { name: '丰收祷文', level: 0, mana: 4, target: 'self', desc: '本城今年粮食产量 +25%' },
   scry: { name: '窥视水晶', level: 1, mana: 5, target: 'city', hostile: true, desc: '下一年的报告里看到目标年末的精确金币、粮食、法力、兵力，以及目标今年写下的备忘录原文' },
-  ward: { name: '守护结界', level: 1, mana: 6, target: 'self', desc: '今年针对本城的敌对法术全部失效；本城各地守军 ×1.3；龙袭和魔物袭扰的损失减半' },
+  ward: { name: '守护结界', level: 1, mana: 7, target: 'self', desc: '今年针对本城的敌对法术全部失效；本城各地守军 ×1.3；龙袭和魔物袭扰的损失减半' },
   blight: { name: '枯萎诅咒', level: 2, mana: 8, target: 'city', hostile: true, desc: '目标今年粮食产量 −30%' },
   storm: { name: '雷霆风暴', level: 2, mana: 10, target: 'city', hostile: true, desc: '目标在战斗前损失 20% 兵力（至少 2）' },
-  dispel: { name: '破法咒', level: 2, mana: 8, target: 'city', hostile: true, desc: `扰乱目标的飞升仪式：目标的飞升进度 −${WIN.dispel}（最低到 0）` },
+  dispel: { name: '破法咒', level: 2, mana: 7, target: 'city', hostile: true, desc: `扰乱目标的飞升仪式：目标的飞升进度 −${WIN.dispel}（最低到 0）` },
   gild: { name: '点金术', level: 2, mana: 9, target: 'self', desc: '炼金师把法力化成黄金：本城立刻得到 14 金（在今年的开销之后到账）' },
   quake: { name: '地裂术', level: 3, mana: 12, target: 'city', hostile: true, desc: '撼动目标的城基：今年目标首都的守城乘数降为 1（城墙失效），民心 −3' },
   bind: { name: '驭龙契约', level: 3, mana: 20, target: 'self', desc: '你的领地与龙巢相邻且龙还活着时可用：收服巨龙，龙巢变成你的龙骸高地，声望 +20；此后每年可以用 dragon 驱使巨龙（随军出征、焚烧敌城或留城守巢），还能用 dragonkin 把士兵淬炼成龙裔战士' },
@@ -166,7 +165,7 @@ export const ECON = {
   libraryBuildPrestige: 15,
   arenaBuildPrestige: 10,
   gateBuildPrestige: 10,
-  gateResearch: 4,
+  gateResearch: 3,
   hallBuildPrestige: 10,
   hallPrestige: 2,
   arenaPrestige: 1,

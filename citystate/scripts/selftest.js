@@ -11,7 +11,7 @@ import { rulesText } from '../engine/rules.js';
 import { makeReport } from '../engine/report.js';
 import { parseReply, sanitizeText, validateDecision, validateDiplomacy } from '../engine/orders.js';
 import { generateMap } from '../engine/map.js';
-import { WIN } from '../engine/constants.js';
+import { WIN, ECON, BUILDINGS } from '../engine/constants.js';
 import { headlines } from '../engine/headlines.js';
 import { enableChampions, duelPairs, championOf, tourneyPlan, isTourneyYear, champOf } from '../engine/duel.js';
 import { adjacentTo } from '../engine/state.js';
@@ -117,7 +117,7 @@ const orders = (state, raw) => Object.fromEntries(Object.entries(raw).map(([id, 
   s.cities.A.research = 50;
   s.cities.A.ascension = WIN.ascension - 15;
   s.cities.A.mana = 10;
-  const r = resolveYear(s, { decisions: orders(s, { A: { research: 9 } }) });
+  const r = resolveYear(s, { decisions: orders(s, { A: { research: 10 } }) });
   ok(r.state.cities.A.research === 50 && r.state.cities.A.ascension >= WIN.ascension, '星门建成后研究点计入飞升进度', `研究 ${r.state.cities.A.research} 飞升 ${r.state.cities.A.ascension}`);
   ok(r.state.over && r.state.winner?.id === 'A' && r.state.winner.type === 'arcane', `飞升进度满 ${WIN.ascension} 即星界飞升获胜`);
   const g = fresh(); g.cities.A.buildings.push('tower'); g.cities.A.research = 45; g.cities.A.gold = 500; g.cities.A.mana = 50;
@@ -128,30 +128,33 @@ const orders = (state, raw) => Object.fromEntries(Object.entries(raw).map(([id, 
 // 破法咒削减进度，守护结界挡住
 {
   const s = fresh();
-  s.cities.A.buildings.push('tower', 'gate'); s.cities.A.ascension = 40;
+  s.cities.A.buildings.push('tower', 'gate'); s.cities.A.ascension = 80;
   s.cities.B.buildings.push('tower'); s.cities.B.research = 25; s.cities.B.mana = 20;
+  const passive = ECON.towerResearch + ECON.gateResearch;
   let r = resolveYear(s, { decisions: orders(s, { B: { spells: [{ spell: 'dispel', target: 'A' }] } }) });
-  ok(r.state.cities.A.ascension === 40 - WIN.dispel + 6, `破法咒让飞升进度 −${WIN.dispel}（年底再加上法师塔和星门的 +6）`, `${r.state.cities.A.ascension}`);
-  s.cities.A.research = 25; s.cities.A.mana = 10;
+  ok(r.state.cities.A.ascension === 80 - WIN.dispel + passive, `破法咒让飞升进度 −${WIN.dispel}（年底再加上法师塔和星门的 +${passive}）`, `${r.state.cities.A.ascension}`);
+  s.cities.A.research = 25; s.cities.A.mana = 12;
   r = resolveYear(s, { decisions: orders(s, { A: { spells: ['ward'] }, B: { spells: [{ spell: 'dispel', target: 'A' }] } }) });
-  ok(r.state.cities.A.ascension === 40 + 6, '守护结界挡住破法咒');
+  ok(r.state.cities.A.ascension === 80 + passive, '守护结界挡住破法咒');
 }
-// 万邦来朝：要先建朝觐大殿，再连续三年满足
+// 万邦来朝：要先建朝觐大殿，再连续满足 WIN.renownYears 年
 {
   const s = fresh();
   s.cities.A.prestige = 300; s.cities.B.prestige = 60; s.cities.C.prestige = 60;
   let r = resolveYear(s, {});
   ok(r.state.cities.A.renown === 0, '没有朝觐大殿，声望再高也不算万邦来朝');
-  ok(validateDecision(s, 'B', { build: 'hall' }).rejects.some((x) => x.includes('声望 120')), '声望不到 120 不能动工朝觐大殿');
+  ok(validateDecision(s, 'B', { build: 'hall' }).rejects.some((x) => x.includes(`声望 ${BUILDINGS.hall.needPrestige}`)), `声望不到 ${BUILDINGS.hall.needPrestige} 不能动工朝觐大殿`);
   s.cities.A.gold = 200;
   r = resolveYear(s, { decisions: orders(s, { A: { build: 'hall' } }) });
   ok(r.state.cities.A.buildings.includes('hall') && r.state.cities.A.renown === 1 && !r.state.over, '建成朝觐大殿当年就开始计年');
+  for (let k = 2; k < WIN.renownYears; k++) {
+    r = resolveYear(r.state, {});
+    ok(r.state.cities.A.renown === k && !r.state.over, `满足 ${k} 年还不够`);
+  }
   r = resolveYear(r.state, {});
-  ok(r.state.cities.A.renown === 2 && !r.state.over, '满足两年还不够');
-  r = resolveYear(r.state, {});
-  ok(r.state.over && r.state.winner?.type === 'renown' && r.state.winner.id === 'A', '连续三年满足即万邦来朝');
-  const t = fresh(); t.cities.A.buildings.push('hall'); t.cities.A.prestige = 250; t.cities.B.prestige = 180;
-  ok(resolveYear(t, {}).state.cities.A.renown === 0, '不到其他城 1.5 倍不算');
+  ok(r.state.over && r.state.winner?.type === 'renown' && r.state.winner.id === 'A', `连续 ${WIN.renownYears} 年满足即万邦来朝`);
+  const t = fresh(); t.cities.A.buildings.push('hall'); t.cities.A.prestige = 250; t.cities.B.prestige = 210;
+  ok(resolveYear(t, {}).state.cities.A.renown === 0, `不到其他城 ${WIN.renownRatio} 倍不算`);
   const u = fresh(); u.cities.A.buildings.push('hall'); u.cities.A.prestige = WIN.renownMin - 12; u.cities.B.prestige = 10; u.cities.C.prestige = 10;
   ok(resolveYear(u, {}).state.cities.A.renown === 0, `声望不到 ${WIN.renownMin} 不算`);
 }
@@ -403,7 +406,7 @@ const orders = (state, raw) => Object.fromEntries(Object.entries(raw).map(([id, 
   r = resolveYear(r.state, { decisions: { A: { ...emptyOrders(), preach: ['B', 'C'] } } });
   ok(r.state.over && r.state.winner.type === 'faith' && r.state.winner.id === 'A', '传教：连续两年即获胜', json(r.state.winner));
   const r2 = resolveYear(state, { decisions: { B: { ...emptyOrders(), purge: true } } });
-  ok(r2.state.cities.B.faith.A <= 28 && r2.state.cities.A.faithYears === 0, '传教：肃清异端砍掉四分之一外来教义', json(r2.state.cities.B.faith));
+  ok(r2.state.cities.B.faith.A <= 28 && r2.state.cities.A.faithYears === 0, '传教：肃清异端砍掉三分之一外来教义', json(r2.state.cities.B.faith));
 
   ({ state } = createState({ seed: 'trade-t', years: 16, players: 3 }));
   state.cities.A.buildings.push('market', 'emporium'); state.cities.A.gold = WIN.tradeGold + 60;

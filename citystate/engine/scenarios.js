@@ -42,13 +42,13 @@ export const SCENARIOS = [
   },
   {
     id: 'council', name: '盟主之路', level: 5, seed: 'council-5',
-    intro: '五城并立，只认一种霸业：列国会盟。你已经当过三届盟主，手握三枚盟主印。青蛇城是你的盟友，银鹰城和紫鸮城都欠你人情。再拿两枚，列国就奉你为共主——别让别人先集齐，也别让盟友离你而去。',
-    goalText: '20 年内以「列国盟主」获胜（集齐 5 枚盟主印）',
+    intro: '五城并立，只认一种霸业：列国会盟。你已经当过一届盟主，手握一枚盟主印。青蛇城是你的盟友，银鹰城和紫鸮城都欠你人情。再拿两枚，列国就奉你为共主——别让别人先集齐，也别让盟友离你而去。',
+    goalText: '20 年内以「列国盟主」获胜（集齐 3 枚盟主印）',
     players: 5, years: 20, victories: ['council'],
     bots: ['rookie', 'emperor', 'steward', 'rookie'],
     goal: { place: 0, win: 'council' },
     setup(state) {
-      Object.assign(state.cities.A, { seals: 3, prestige: 10, gold: 70 });
+      Object.assign(state.cities.A, { seals: 1, prestige: 10, gold: 70 });
       // 上一届留下的人情：和青蛇城结了盟，和银鹰城、紫鸮城通商且互不侵犯
       state.treaties.push({ type: 'alliance', a: 'A', b: 'D', since: 0 }, { type: 'pact', a: 'A', b: 'E', since: 0 }, { type: 'peace', a: 'A', b: 'E', since: 0 }, { type: 'pact', a: 'A', b: 'B', since: 0 }, { type: 'peace', a: 'A', b: 'B', since: 0 });
     },
