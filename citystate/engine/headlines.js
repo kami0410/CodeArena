@@ -24,6 +24,9 @@ export function headlines(rec, { prevScores = null, nm = (x) => x, alive = null,
       case 'dragon':
         if (/屠龙/.test(e.text)) add(72, '屠龙', `${(e.cities || []).map(nm).join('、')}斩杀灰烬巨龙`, e.cities, 'dragon');
         else if (/驭龙/.test(e.text)) add(74, '驭龙', `${nm(a)}收服巨龙`, [a], 'dragon');
+        else if (e.burn && !e.blocked) add(70, '龙焰', `${nm(a)}驱龙焚烧${nm(b)}`, [a, b], 'dragon');
+        else if (e.burn) add(66, '龙斗', `两头巨龙在${nm(b)}上空缠斗`, [a, b], 'dragon');
+        else if (e.dragonNewMaster) add(73, '龙易主', `巨龙改认${nm(a)}为主`, [a], 'dragon');
         break;
       case 'gate': add(68, '星门', `${nm(a)}星界之门开启，飞升仪式开始`, [a], 'gate'); break;
       case 'hall': add(58, '奇观', `${nm(a)}朝觐大殿落成`, [a], 'wonder'); break;
@@ -88,4 +91,54 @@ export function headlines(rec, { prevScores = null, nm = (x) => x, alive = null,
     if (pick.length >= 3) break;
   }
   return pick;
+}
+
+// 史官评传：对局结束后，根据胜者的夺冠方式、战绩与关键转折年生成一段专属的谥号与历史评语，让每一局都留下故事。
+export function chronicleEpitaph(state, years = []) {
+  if (!state?.over || !state.winner) return null;
+  const wid = state.winner.id;
+  const w = state.cities?.[wid];
+  if (!w) return null;
+  const type = state.winner.type || 'score';
+  let betrays = 0, battlesWon = 0, falls = 0, dragonFeats = 0;
+  const turning = [];
+  for (const y of years) {
+    const rec = y.record || y;
+    const yr = y.year || rec.year;
+    for (const e of rec.chronicle || []) {
+      if (e.kind === 'betray' && e.cities?.[0] === wid) betrays++;
+      if (e.kind === 'fall' && e.cities?.[0] === wid) { falls++; turning.push(`第 ${yr} 年：${e.text}`); }
+      if (e.kind === 'dragon' && e.cities?.includes(wid) && /驭龙|屠龙|龙易主/.test(e.text || '')) { dragonFeats++; turning.push(`第 ${yr} 年：${e.text}`); }
+      if ((e.kind === 'gate' || e.kind === 'victory') && e.cities?.[0] === wid) turning.push(`第 ${yr} 年：${e.text}`);
+    }
+    for (const b of rec.battles || []) if (b.attacker === wid && b.win) battlesWon++;
+  }
+  const byType = {
+    conquest: ['铁血一统者', '以剑锋丈量群岛，终令四海归心。'],
+    arcane: ['星界飞升者', '以智识撬动苍穹，率先叩开星界之门。'],
+    renown: ['万邦共主', '威德播于四海，令群岛使节不召自来。'],
+    council: ['列国盟主', '合纵连横、纵横捭阖，以众望执群岛牛耳。'],
+    faith: ['圣约传道者', '不战而屈人之兵，以教义照亮整座灰烬群岛。'],
+    trade: ['黄金海商王', '以航道织就帝国，凭商路掌控群岛命脉。'],
+    score: ['盛世守成之君', '历经风云变幻，终以深厚国力笑到最后。'],
+  };
+  let [title, summary] = byType[type] || byType.score;
+  if (w.dragon && dragonFeats > 0) title = `驭龙·${title}`;
+  else if (betrays >= 2) title = `乱世枭雄·${title}`;
+  else if (betrays === 0 && battlesWon === 0 && type !== 'conquest') title = `仁德无双·${title}`;
+  const notes = [];
+  if (falls > 0) notes.push(`攻破 ${falls} 座敌都`);
+  if (battlesWon > 0) notes.push(`胜战 ${battlesWon} 役`);
+  if (betrays === 0) notes.push('全剧未曾背约');
+  else notes.push(`背约 ${betrays} 次`);
+  if (w.dragon) notes.push('携灰烬巨龙终局');
+  return {
+    winner: wid,
+    name: w.name,
+    title,
+    summary,
+    tags: notes,
+    turningPoints: turning.slice(-4),
+    years: state.winner.year || state.year - 1,
+  };
 }

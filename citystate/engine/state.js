@@ -1,10 +1,10 @@
 // 对局状态与查询工具，以及"明年收支"的统一计算（报告预测和真正结算共用一套公式）。
 import { generateMap } from './map.js';
 import { generateEvents, extendEvents, hasGlobal } from './events.js';
-import { FAITH, SEATS, START, TERRAIN, TAX, BUILDINGS, BUILD_ORDER, ARCANE, ECON, SCORE, MIL, VICTORY_ORDER, WIN, ALLY, RESOLVE, stabilityMult } from './constants.js';
+import { FAITH, SEATS, START, TERRAIN, TAX, BUILDINGS, BUILD_ORDER, ARCANE, ECON, SCORE, MIL, VICTORY_ORDER, WIN, ALLY, RESOLVE, ERA_LAWS, stabilityMult } from './constants.js';
 
-// endless：无尽模式（years 为 null，只能靠胜利结束）；victories：本局启用的胜利方式
-export function createState({ seed, years, players, endless = false, victories = VICTORY_ORDER }) {
+// endless：无尽模式（years 为 null，只能靠胜利结束）；victories：本局启用的胜利方式；law：纪元法则
+export function createState({ seed, years, players, endless = false, victories = VICTORY_ORDER, law = 'none' }) {
   const n = players;
   const map = generateMap(seed, n);
   const cities = {};
@@ -27,6 +27,7 @@ export function createState({ seed, years, players, endless = false, victories =
   const state = {
     seed: String(seed), years: endless ? null : years, year: 1, n, ids,
     endless: !!endless,
+    law: ERA_LAWS[law] ? law : 'none',
     victories: VICTORY_ORDER.filter((v) => victories.includes(v)),
     regions, cities,
     treaties: [],
@@ -57,6 +58,44 @@ export function cloneState(x) {
   // 先用展开语法整份浅拷（沿用原对象的形状，属性多的对象也不会掉进慢速的字典模式），再把里面的对象逐个换成拷贝
   const o = { ...x };
   for (const k in o) { const v = o[k]; if (v !== null && typeof v === 'object') o[k] = cloneState(v); }
+  return o;
+}
+
+// 专用快速深拷贝（用于 resolveYear / belief）：跳过只读字段（r.adj、events 元素、ruins、ids、victories），比通用递归快数倍且严格不改动 prev。
+export function cloneGameState(prev) {
+  const cities = {};
+  for (const k in prev.cities) {
+    const c = prev.cities[k];
+    cities[k] = {
+      ...c,
+      buildings: c.buildings.slice(),
+      notes: c.notes ? c.notes.slice() : [],
+      scry: c.scry ? c.scry.slice() : [],
+      ...(c.faith ? { faith: { ...c.faith } } : null),
+    };
+  }
+  const regions = {};
+  for (const k in prev.regions) regions[k] = { ...prev.regions[k] };
+  const treaties = prev.treaties.map((t) => ({ ...t }));
+  let events = prev.events;
+  if (events && typeof events === 'object' && events.personal) {
+    const personal = {};
+    for (const k in events.personal) personal[k] = events.personal[k].slice();
+    events = { ...events, personal, globals: events.globals ? events.globals.slice() : [] };
+  }
+  const o = {
+    ...prev,
+    cities,
+    regions,
+    treaties,
+    dragon: prev.dragon ? { ...prev.dragon } : prev.dragon,
+    edicts: prev.edicts ? prev.edicts.slice() : [],
+    motions: prev.motions ? prev.motions.slice() : [],
+    council: prev.council ? prev.council.slice() : [],
+    events,
+    ...(prev.champs ? { champs: { ...prev.champs } } : null),
+    ...(prev.winner ? { winner: { ...prev.winner } } : null),
+  };
   return o;
 }
 
@@ -150,10 +189,51 @@ function ruinRewards(seed) {
   return all[h % all.length];
 }
 
+// 只读状态查询缓存：resolveYear 开头会 cloneState 生成全新对象（不在 _RO 里），绝不会读到脏缓存。
+const _RO = new WeakMap();
+export function markReadOnly(state) {
+  if (state && typeof state === 'object' && !_RO.has(state)) _RO.set(state, { alive: null, owned: null, cap: null, adj: null, econ: null, treaties: null });
+  return state;
+}
+function ro(state) { return _RO.get(state); }
+
 // —— 查询 ——
-export const alive = (state) => state.ids.filter((id) => state.cities[id].alive);
-export const owned = (state, id) => Object.values(state.regions).filter((r) => r.owner === id);
-export const capitalOf = (state, id) => Object.values(state.regions).find((r) => r.type === 'capital' && r.home === id);
+export function alive(state) {
+  const c = ro(state);
+  if (c) {
+    if (!c.alive) c.alive = state.ids.filter((id) => state.cities[id].alive);
+    return c.alive;
+  }
+  return state.ids.filter((id) => state.cities[id].alive);
+}
+export function owned(state, id) {
+  const c = ro(state);
+  if (c) {
+    if (!c.owned) {
+      const m = {};
+      for (const x of state.ids) m[x] = [];
+      for (const r of Object.values(state.regions)) if (r.owner && m[r.owner]) m[r.owner].push(r);
+      c.owned = m;
+    }
+    return c.owned[id] || [];
+  }
+  const out = [];
+  for (const r of Object.values(state.regions)) if (r.owner === id) out.push(r);
+  return out;
+}
+export function capitalOf(state, id) {
+  const c = ro(state);
+  if (c) {
+    if (!c.cap) {
+      const m = {};
+      for (const r of Object.values(state.regions)) if (r.type === 'capital' && r.home) m[r.home] = r;
+      c.cap = m;
+    }
+    return c.cap[id];
+  }
+  for (const r of Object.values(state.regions)) if (r.type === 'capital' && r.home === id) return r;
+  return undefined;
+}
 export const has = (city, b) => city.buildings.includes(b);
 
 export function arcaneLevel(city) {
@@ -164,14 +244,25 @@ export function arcaneLevel(city) {
 }
 
 export function housing(state, id) {
-  return owned(state, id).reduce((s, r) => s + (TERRAIN[r.type].housing || 0), 0) + (state.cities[id].buildings.includes('garden') ? 3 : 0);
+  let s = state.cities[id].buildings.includes('garden') ? 3 : 0;
+  for (const r of owned(state, id)) s += TERRAIN[r.type].housing || 0;
+  return s;
 }
 
 export function adjacentTo(state, id) {
-  const mine = new Set(owned(state, id).map((r) => r.id));
+  const c = ro(state);
+  if (c) {
+    if (!c.adj) c.adj = {};
+    if (c.adj[id]) return c.adj[id];
+  }
+  const regs = owned(state, id);
+  const mine = new Set();
+  for (const r of regs) mine.add(r.id);
   const out = new Set();
-  for (const rid of mine) for (const a of state.regions[rid].adj) if (!mine.has(a)) out.add(a);
-  return [...out].sort();
+  for (const r of regs) for (const a of r.adj) if (!mine.has(a)) out.add(a);
+  const res = [...out].sort();
+  if (c) c.adj[id] = res;
+  return res;
 }
 
 export function treatyBetween(state, type, a, b) {
@@ -216,13 +307,19 @@ export function terrainMult(state, region) {
 
 // —— 收支计算 ——
 // mods: { tax, foodMod, troops, pop, stability }。不传就用城市当前值。
-export function economy(state, id, mods = {}) {
+export function economy(state, id, mods) {
+  const rc = !mods ? ro(state) : null;
+  if (rc) {
+    if (!rc.econ) rc.econ = {};
+    if (rc.econ[id]) return rc.econ[id];
+  }
+  const m = mods || {};
   const c = state.cities[id];
-  const year = mods.year ?? state.year;
-  const tax = mods.tax || c.tax;
-  const pop = mods.pop ?? c.pop;
-  const troops = mods.troops ?? c.troops;
-  const stab = mods.stability ?? c.stability;
+  const year = m.year ?? state.year;
+  const tax = m.tax || c.tax;
+  const pop = m.pop ?? c.pop;
+  const troops = m.troops ?? c.troops;
+  const stab = m.stability ?? c.stability;
   const boom = hasGlobal(state, 'trade_boom', year);
   const tide = hasGlobal(state, 'mana_tide', year);
   const regs = owned(state, id);
@@ -234,7 +331,8 @@ export function economy(state, id, mods = {}) {
     const f = TERRAIN[r.type].food || 0;
     if (f) { foodBase += f; foodParts[TERRAIN[r.type].name] = (foodParts[TERRAIN[r.type].name] || 0) + f; }
   }
-  const foodMult = sm * (has(c, 'granary') ? 1 + ECON.granaryPct : 1) * (mods.foodMod ?? 1);
+  const law = state.law || 'none';
+  const foodMult = sm * (has(c, 'granary') ? 1 + ECON.granaryPct : 1) * (m.foodMod ?? 1) * (law === 'iron_winter' ? 0.8 : 1);
   const foodProd = Math.round(foodBase * foodMult);
   const consPop = Math.ceil(pop);
   const consTroops = Math.ceil(troops / ECON.troopFoodPer);
@@ -254,16 +352,19 @@ export function economy(state, id, mods = {}) {
   // 受制裁的一方：它参与的通商条约不产金币、不加民心
   const pacts = sanctioned(state, id) ? 0 : treatiesOf(state, id, 'pact').filter((t) => !sanctioned(state, partnerOf(t, id))).length;
   const perPact = (ECON.pactGold + hubs * ECON.pactHubGold + (has(c, 'market') ? ECON.pactMarketGold : 0) + (has(c, 'emporium') ? 3 : 0)) * (boom ? 2 : 1);
-  const pactGold = pacts * perPact;
+  const seaMult = law === 'golden_sea' ? 1.5 : 1;
+  const pactGold = Math.round(pacts * perPact * seaMult);
   // 海上商路：双方都有港口的通商条约
   const sea = sanctioned(state, id) || !has(c, 'harbor') ? 0 : treatiesOf(state, id, 'pact').filter((t) => { const p = partnerOf(t, id); return has(state.cities[p], 'harbor') && !sanctioned(state, p); }).length;
   const upkeep = Math.ceil(troops / ECON.upkeepPer);
-  const goldNet = gross + pactGold + sea * 3 + (has(c, 'colossus') ? 6 : 0) - upkeep;
+  const seaGold = Math.round(sea * 3 * seaMult);
+  const goldNet = gross + pactGold + seaGold + (has(c, 'colossus') ? 6 : 0) - upkeep;
 
   let mana = 0;
   for (const r of regs) mana += (TERRAIN[r.type].mana || 0) * (r.type === 'spring' && tide ? 2 : 1);
   if (has(c, 'tower')) mana += ECON.towerMana;
-  const research = (has(c, 'tower') ? ECON.towerResearch : 0) + (has(c, 'library') ? ECON.libraryResearch : 0) + (has(c, 'gate') ? ECON.gateResearch : 0);
+  let research = (has(c, 'tower') ? ECON.towerResearch : 0) + (has(c, 'library') ? ECON.libraryResearch : 0) + (has(c, 'gate') ? ECON.gateResearch : 0);
+  if (law === 'arcane_surge') { mana = Math.round(mana * 1.3); research = Math.round(research * 1.3); }
 
   const pull = Math.round((ECON.stabTarget - stab) * ECON.stabPull);
   const stabParts = { tax: TAX[tax].stab, pull, cathedral: (has(c, 'cathedral') ? ECON.cathedralStab : 0) + (has(c, 'arena') ? ECON.arenaStab : 0) + (has(c, 'garden') ? 3 : 0), pacts: Math.min(ECON.pactStabMax, pacts), sanction: sanctioned(state, id) ? -RESOLVE.sanctionStab : 0 };
@@ -279,14 +380,16 @@ export function economy(state, id, mods = {}) {
   if (stab >= ECON.prosperStab) prestige += 1;
 
   const house = housing(state, id);
-  return {
+  const res = {
     tax, sm,
     food: { base: foodBase, parts: foodParts, mult: foodMult, prod: foodProd, consPop, consTroops, net: foodNet, storage },
-    gold: { tax: Math.round(taxGold * goldMult), regions: Math.round(regionGold * goldMult), gross, pacts, perPact, pactGold, wonder: has(c, 'colossus') ? 6 : 0, sea: sea * 3, seaRoutes: sea, upkeep, net: goldNet },
+    gold: { tax: Math.round(taxGold * goldMult), regions: Math.round(regionGold * goldMult), gross, pacts, perPact, pactGold, wonder: has(c, 'colossus') ? 6 : 0, sea: seaGold, seaRoutes: sea, upkeep, net: goldNet },
     mana, research, prestige, stabParts,
     stabDelta: stabParts.tax + stabParts.pull + stabParts.cathedral + stabParts.pacts + stabParts.sanction,
     housing: house, hubs,
   };
+  if (rc) rc.econ[id] = res;
+  return res;
 }
 
 // 粮食结余 → 人口增长（不含移民）

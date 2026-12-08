@@ -1,6 +1,6 @@
 // 解析模型回复、校验两个阶段的指令。所有城主（模型、真人、规则型 AI）走同一套校验。
 // 非法的那一条作废并说明原因；整段 JSON 解析失败就当年不行动。
-import { TAX, TAX_ORDER, BUILDINGS, SPELLS, EVENTS, ECON, MIL, LIMITS, CLAIMABLE, TERRAIN, WIN, MOTIONS, MOTION_ORDER, FAITH } from './constants.js';
+import { TAX, TAX_ORDER, BUILDINGS, SPELLS, EVENTS, ECON, MIL, LIMITS, CLAIMABLE, TERRAIN, WIN, MOTIONS, MOTION_ORDER, FAITH, DRAGON } from './constants.js';
 import { alive, adjacentTo, arcaneLevel, has, treatyBetween, isCouncilYear, nextCouncil, victoryOn, buildLock, allyOf, sanctioned, truceOn, activeEdicts, motionsOpen, truceCooling } from './state.js';
 import { eventsFor, hasGlobal } from './events.js';
 
@@ -136,7 +136,7 @@ export function emptyDiplomacy() {
   return { messages: [], offers: [] };
 }
 export function emptyOrders() {
-  return { tax: null, build: null, recruit: 0, research: 0, claims: [], attacks: [], spells: [], academy_bid: 0, festival: false, welcome: 0, respond: {}, crusade: 0, accept: [], cancel: [], vote: null, lobby: 0, preach: [], purge: false, memo: null };
+  return { tax: null, build: null, recruit: 0, research: 0, claims: [], attacks: [], spells: [], academy_bid: 0, festival: false, welcome: 0, respond: {}, crusade: 0, accept: [], cancel: [], vote: null, lobby: 0, preach: [], purge: false, dragon: null, dragonkin: 0, memo: null };
 }
 
 // —— 外交阶段 ——
@@ -251,6 +251,26 @@ function bundle(state, raw, tag, rejects) {
   return b;
 }
 
+const HOME_WORDS = new Set(['home', 'stay', 'defend', '守巢', '守城', '留守', '在家']);
+function parseDragon(state, v) {
+  if (typeof v === 'string') {
+    const s = v.trim();
+    if (HOME_WORDS.has(s.toLowerCase())) return { mode: 'home' };
+    const r = regionRef(state, s);
+    if (r) return { mode: 'join', region: r };
+    const t = cityRef(state, s);
+    if (t) return { mode: 'burn', target: t };
+    return null;
+  }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const j = v.join ?? v.region ?? v.attack ?? v.随军;
+  if (j != null) { const r = regionRef(state, String(j)); return r ? { mode: 'join', region: r } : null; }
+  const b = v.burn ?? v.target ?? v.焚城;
+  if (b != null) { const t = cityRef(state, String(b)); return t ? { mode: 'burn', target: t } : null; }
+  if (v.home || v.mode === 'home') return { mode: 'home' };
+  return null;
+}
+
 // —— 决策阶段 ——
 export function validateDecision(state, id, raw, offers = []) {
   const out = emptyOrders();
@@ -259,7 +279,7 @@ export function validateDecision(state, id, raw, offers = []) {
   const c = state.cities[id];
   const others = alive(state).filter((x) => x !== id);
   const adj = new Set(adjacentTo(state, id));
-  const known = new Set(['tax', 'build', 'recruit', 'research', 'claims', 'attacks', 'spells', 'academy_bid', 'festival', 'welcome', 'respond', 'crusade', 'accept', 'cancel', 'vote', 'lobby', 'preach', 'purge', 'memo']);
+  const known = new Set(['tax', 'build', 'recruit', 'research', 'claims', 'attacks', 'spells', 'academy_bid', 'festival', 'welcome', 'respond', 'crusade', 'accept', 'cancel', 'vote', 'lobby', 'preach', 'purge', 'dragon', 'dragonkin', 'memo']);
   if (raw.festival === true || raw.festival === 'true' || raw.festival === 1) out.festival = true;
   else if (raw.festival != null && raw.festival !== false && raw.festival !== 0) rejects.push('festival：只能是 true 或 false');
   for (const k of Object.keys(raw)) if (!known.has(k)) rejects.push(`忽略了不认识的字段「${k.slice(0, 20)}」`);
@@ -357,6 +377,25 @@ export function validateDecision(state, id, raw, offers = []) {
     }
     out.spells.push(spell);
   });
+
+  // 巨龙：随军 {"join":"R05"}、焚城 {"burn":"B"}、守巢 "home"；不写就自动（有进攻随最大一路，没有就守巢）
+  if (raw.dragon != null && raw.dragon !== '' && raw.dragon !== 'auto') {
+    const d = parseDragon(state, raw.dragon);
+    if (!c.dragon) rejects.push('dragon：你还没有收服巨龙（先用驭龙契约 bind）');
+    else if (!d) rejects.push('dragon：写 "home"（守巢）、{"join":"地块代号"}（随那一路进攻出征）或 {"burn":"城邦代号"}（焚烧那座城）');
+    else if (d.mode === 'join' && !out.attacks.some((a) => a.region === d.region)) rejects.push(`dragon：巨龙只能随你今年 attacks 里的一路出征，${d.region} 不在其中，巨龙按默认行动`);
+    else if (d.mode === 'burn' && !others.includes(d.target)) rejects.push('dragon：焚城的目标要是一座还在场上的其他城邦');
+    else if (d.mode === 'burn' && truceOn(state)) rejects.push(`dragon：列国停战令生效中（到第 ${truceOn(state).until} 年），巨龙不能去焚烧别国，留在家里守巢`);
+    else out.dragon = d;
+  }
+  if (raw.dragonkin != null && raw.dragonkin !== 0) {
+    const n = int(raw.dragonkin);
+    const room = Math.max(0, c.troops - (c.dragonkin || 0));
+    if (!c.dragon) rejects.push('dragonkin：要先收服巨龙，才能把士兵淬炼成龙裔战士');
+    else if (!(n >= 0)) rejects.push('dragonkin：要是非负整数');
+    else if (n > Math.min(DRAGON.kinMax, room)) { const m = Math.min(DRAGON.kinMax, room); rejects.push(`dragonkin：每年最多淬炼 ${DRAGON.kinMax} 个，而且只能从现有的普通士兵里挑（还有 ${room} 个），按 ${m} 处理`); out.dragonkin = m; }
+    else out.dragonkin = n;
+  }
 
   if (raw.academy_bid != null && raw.academy_bid !== 0) {
     const n = int(raw.academy_bid);

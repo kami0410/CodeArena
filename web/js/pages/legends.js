@@ -93,6 +93,27 @@ export async function legendsPage() {
   });
 
   const t = data.totals;
+  const lordBox = h('div');
+  api('/api/trials').then((tr) => {
+    if (!lordBox.isConnected || !tr?.achievements) return;
+    const ach = tr.achievements;
+    const clearedStages = Object.values(tr.trials || {}).flat().filter((s) => s.cleared).length;
+    const totalStages = Object.values(tr.trials || {}).flat().length;
+    const clearedScen = (tr.scenarios || []).filter((s) => s.cleared).length;
+    const totalScen = (tr.scenarios || []).length;
+    const streak = tr.daily?.progress?.streak || 0;
+    const titles = (ach.titles || []).slice(0, 6);
+    lordBox.replaceChildren(h('div', { class: 'panel', style: 'margin-bottom:18px;padding:16px 20px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;border-color:var(--gold-line,rgba(232,184,74,.35))' },
+      h('div', { style: 'min-width:180px' },
+        h('div', { class: 'eyebrow', style: 'font-size:11px' }, 'MY ASHEN RECORD'),
+        h('div', { style: 'font-size:18px;font-weight:700;margin-top:2px' }, '真人领主生涯档案')),
+      h('div', { class: 'row', style: 'gap:18px;flex-wrap:wrap;font-size:13px' },
+        h('span', {}, '试炼闯关 ', h('b', {}, `${clearedStages}/${totalStages}`)),
+        h('span', {}, '剧本通关 ', h('b', {}, `${clearedScen}/${totalScen}`)),
+        h('span', {}, '成就解锁 ', h('b', {}, `${ach.done}/${ach.total}`)),
+        h('span', {}, '日课连胜 ', h('b', {}, `${streak} 天`))),
+      titles.length ? h('div', { class: 'titles', style: 'margin-left:auto' }, titles.map((x) => h('span', {}, x.title))) : null));
+  }).catch(() => {});
   view.append(
     h('section', { class: 'legend-hero' },
       h('div', {},
@@ -100,6 +121,7 @@ export async function legendsPage() {
         h('h1', {}, '群英殿'),
         h('p', {}, `同一个模型，在试炼场里写代码，在群岛争霸里当城主，两边的战绩记在同一张卡上。评分用 Weng-Lin 贝叶斯算法按时间逐局累计，新人从 1000 起步。目前收录 ${t.seasons} 个赛季、${Math.round(t.arenaMatches)} 场试炼、${t.cityGames} 局群岛争霸${data.city ? '' : '（群岛争霸没有挂载，读的是它上次留下的结果表）'}。`)),
       filterBar),
+    lordBox,
     grid);
   render();
 }

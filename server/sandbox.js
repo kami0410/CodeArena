@@ -29,11 +29,24 @@ export function createBot(code, { timeoutMs = 30, initTimeoutMs = 1000, label = 
   vm.createContext(sandbox, { name: label, codeGeneration: { strings: false, wasm: false } });
 
   let stepScript = null;
+  let fastFn = null;
   try {
     const init = new vm.Script(`${code}\n;globalThis.__act = typeof act === 'function' ? act : undefined; globalThis.__mem = {};`, { filename: `${label}.js` });
     init.runInContext(sandbox, { timeout: initTimeoutMs });
     if (typeof sandbox.__act !== 'function') throw new Error('代码里没有定义 function act(state, memory)');
     stepScript = new vm.Script('globalThis.__outJson = JSON.stringify(__act(JSON.parse(__inJson), __mem));', { filename: `${label}-step.js` });
+    if (fast) {
+      fastFn = vm.runInContext(`(() => {
+        const clone = (x) => {
+          if (x === null || typeof x !== 'object') return x;
+          if (Array.isArray(x)) { const n = x.length, a = new Array(n); for (let i = 0; i < n; i++) a[i] = clone(x[i]); return a; }
+          const o = {};
+          for (const k in x) { const v = x[k]; if (v !== undefined) o[k] = clone(v); }
+          return o;
+        };
+        return (s) => __act(clone(s), __mem);
+      })()`, sandbox, { filename: `${label}-fast.js` });
+    }
   } catch (e) {
     stats.compileError = cleanError(e);
   }
@@ -44,19 +57,25 @@ export function createBot(code, { timeoutMs = 30, initTimeoutMs = 1000, label = 
     step(state) {
       if (!stepScript || stats.disabled) return null;
       stats.calls++;
-      sandbox.__inJson = JSON.stringify(state);
-      sandbox.__outJson = undefined;
+      let out;
       const t0 = performance.now();
       try {
         if (fast) {
           if (watch) Atomics.store(watch, 0, Math.max(1, Date.now() - watchBase));
-          try { stepScript.runInContext(sandbox); } finally { if (watch) Atomics.store(watch, 0, 0); }
-        } else stepScript.runInContext(sandbox, { timeout: timeoutMs * 2 });
+          try { out = fastFn(state); } finally { if (watch) Atomics.store(watch, 0, 0); }
+          const ms = performance.now() - t0;
+          if (ms > timeoutMs * 2) throw new NeedSafeMode(label);
+          if (ms > stats.slowest) stats.slowest = ms;
+          if (ms > timeoutMs) stats.slow++;
+          return cloneOut(out);
+        }
+        sandbox.__inJson = JSON.stringify(state);
+        sandbox.__outJson = undefined;
+        stepScript.runInContext(sandbox, { timeout: timeoutMs * 2 });
         const ms = performance.now() - t0;
-        if (fast && ms > timeoutMs * 2) throw new NeedSafeMode(label);
         if (ms > stats.slowest) stats.slowest = ms;
         if (ms > timeoutMs) stats.slow++;
-        const out = sandbox.__outJson;
+        out = sandbox.__outJson;
         return typeof out === 'string' ? JSON.parse(out) : null;
       } catch (e) {
         if (e instanceof NeedSafeMode) throw e;
@@ -71,6 +90,26 @@ export function createBot(code, { timeoutMs = 30, initTimeoutMs = 1000, label = 
       }
     },
   };
+}
+
+function cloneOut(x, d = 0) {
+  if (x === null || x === undefined) return null;
+  const t = typeof x;
+  if (t === 'number') return Number.isFinite(x) ? x : null;
+  if (t === 'string' || t === 'boolean') return x;
+  if (t !== 'object' || d > 8) return null;
+  if (Array.isArray(x)) {
+    const n = x.length, a = new Array(n);
+    for (let i = 0; i < n; i++) a[i] = cloneOut(x[i], d + 1);
+    return a;
+  }
+  const o = {};
+  for (const k in x) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+    const v = x[k];
+    if (v !== undefined && typeof v !== 'function') o[k] = cloneOut(v, d + 1);
+  }
+  return o;
 }
 
 function safeStr(x) {

@@ -5,3 +5,5 @@ data/
 .mnemon/
 citystate/.snapshots/
 dist-pages/
+.claude/
+.claude-tmp/

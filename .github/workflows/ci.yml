@@ -1,0 +1,27 @@
+name: CI Quality Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Arena selftest + quick property tests + sandbox equivalence
+        run: npm test
+      - name: Citystate engine & server selftest (342 checks)
+        run: node citystate/scripts/selftest.js
+      - name: Full property test suite (22 properties)
+        run: npm run test:props
+      - name: Randomized invariants (Citystate + Store + Arena)
+        run: |
+          node citystate/scripts/invariants.js 30
+          node citystate/scripts/invariants-store.js 60
+          node scripts/invariants.js 10

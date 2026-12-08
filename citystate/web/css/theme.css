@@ -41,7 +41,8 @@ button.pill:hover { border-color: var(--gold-line); color: var(--text); }
 
 /* 面板：烟熏玻璃 + 发丝光边 */
 .panel { border-color: rgba(255, 228, 176, 0.11); border-top-color: rgba(255, 228, 176, 0.2); background: linear-gradient(180deg, rgba(255, 240, 210, 0.04), transparent 120px), var(--panel); box-shadow: inset 0 1px 0 rgba(255, 240, 210, 0.06), 0 1px 2px rgba(0, 0, 0, 0.4), 0 24px 54px -28px rgba(0, 0, 0, 0.9); }
-html[data-blur="on"][data-gfx="high"] .panel, html[data-blur="on"][data-gfx="ultra"] .panel { background: linear-gradient(180deg, rgba(255, 240, 210, 0.04), transparent 120px), rgba(20, 17, 25, 0.72); backdrop-filter: var(--glass-blur); }
+/* 面板不再做毛玻璃（压在动态 WebGL 背景上会闪屏，见试炼场 theme.css「防闪屏」） */
+html[data-gfx="high"] .panel, html[data-gfx="ultra"] .panel { background: linear-gradient(180deg, rgba(255, 240, 210, 0.04), transparent 120px), rgba(20, 17, 25, 0.86); }
 .ornate::before, .ornate::after { border-color: rgba(236, 189, 91, 0.6); filter: drop-shadow(0 0 4px rgba(236, 189, 91, 0.45)); }
 
 /* 标题 */
@@ -67,21 +68,26 @@ html[data-gfx="high"] .hero-title, html[data-gfx="ultra"] .hero-title { backgrou
 .mapwrap { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 0 0 5px rgba(60, 40, 18, 0.55), 0 0 0 6px rgba(236, 189, 91, 0.25), 0 40px 90px -36px rgba(0, 0, 0, 1), 0 0 70px -30px rgba(240, 150, 60, 0.35); }
 .mapcard { padding: 18px; }
 .map-fx { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; overflow: hidden; z-index: 0; }
+/* 地图上这三层原来都用 mix-blend-mode（正片叠底/柔光/滤色）。Chrome 里带混合模式的层一边做 transform 动画、
+   一边压在几百个 SVG 元素上，会间歇性丢掉混合效果，整块噪点贴图或色块直接露出来，就是群岛争霸里的闪屏和怪画面
+   （低画质把云关了，所以只有中档以上闪）。现在全部改成普通叠加，颜色按原来的效果重新调过。 */
 /* 云影：两层大块的柔和暗斑，极慢地斜着飘 */
-.map-fx .clouds { position: absolute; inset: -40%; opacity: 0.22; mix-blend-mode: multiply;
+.map-fx .clouds { position: absolute; inset: -40%; opacity: 0.13; will-change: transform;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='600'%3E%3Cfilter id='c'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.22 0 0 0 0 0.16 0 0 0 0 0.10 0 0 0 -2.2 1.35'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23c)'/%3E%3C/svg%3E");
   background-size: 600px 600px; animation: clouds 140s linear infinite; }
 @keyframes clouds { to { transform: translate(600px, 300px); } }
 /* 烛光：一团暖光跟着鼠标（没有鼠标时停在偏左上），边缘一圈压暗 */
-.map-fx .candle { position: absolute; inset: 0; mix-blend-mode: soft-light;
-  background: radial-gradient(42% 42% at var(--lx, 38%) var(--ly, 32%), rgba(255, 214, 140, 0.55), rgba(255, 190, 110, 0.12) 55%, rgba(40, 20, 5, 0.35) 100%); transition: background-position 0.2s; }
-.map-fx .sheen { position: absolute; inset: 0; background: linear-gradient(120deg, rgba(255, 250, 235, 0.10), transparent 35%, transparent 70%, rgba(255, 245, 225, 0.05)); mix-blend-mode: screen; }
+.map-fx .candle { position: absolute; inset: 0;
+  background: radial-gradient(42% 42% at var(--lx, 38%) var(--ly, 32%), rgba(255, 214, 140, 0.13), rgba(255, 190, 110, 0.03) 55%, rgba(30, 15, 4, 0.22) 100%); }
+.map-fx .sheen { position: absolute; inset: 0; background: linear-gradient(120deg, rgba(255, 250, 235, 0.10), transparent 35%, transparent 70%, rgba(255, 245, 225, 0.04)); }
 .mapwrap > svg { position: relative; z-index: 0; }
+/* 动画叠加层：单独一层（will-change 让它自己合成），底图不用跟着每帧重画 */
+.mapwrap > svg.map-ov { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; will-change: transform; }
 .mapwrap .map-fx { z-index: 1; }
 .map-banner { z-index: 2; }
-.map .wave { animation: wave-drift 6s ease-in-out infinite alternate; }
+/* 浪花不再摆动：它在底图里，一动整张地图就得重画 */
 @keyframes wave-drift { from { transform: translateX(-0.004px); opacity: 0.75; } to { transform: translateX(0.004px); opacity: 1; } }
-.map .seal-ring { filter: drop-shadow(0 0 0.008px rgba(255, 220, 140, 0.9)); }
+/* 地图里的 SVG 元素不挂 CSS 滤镜：地图坐标被放大几百倍，滤镜区域按这个比例算，显卡上很容易出错 */
 .map .arrow:not(.fail) { stroke-dasharray: 0.05 0.012; animation: march-arrow 1.4s linear infinite; }
 @keyframes march-arrow { to { stroke-dashoffset: -0.062; } }
 .hero-map { filter: drop-shadow(0 40px 60px rgba(0, 0, 0, 0.7)) drop-shadow(0 0 40px rgba(240, 150, 60, 0.15)); }
@@ -95,7 +101,7 @@ html[data-gfx="high"] .hero-map::after, html[data-gfx="ultra"] .hero-map::after 
 
 /* 页面切换 */
 .page { animation: page-in 0.55s var(--ease-out) both; }
-@keyframes page-in { from { opacity: 0; transform: translateY(12px); filter: blur(5px); } }
+@keyframes page-in { from { opacity: 0; transform: translateY(12px); } } /* 不用 filter: blur：结束那一帧整页会跳一下 */
 
 /* 弹窗 */
 .modal, .dialog { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 50px 120px -30px #000, 0 0 80px -40px rgba(236, 189, 91, 0.35); }
@@ -151,20 +157,19 @@ html[data-blur="off"] .topbar.scrolled::before { backdrop-filter: none; backgrou
 .map .warfire { pointer-events: none; }
 .map .warfire .smoke { fill: rgba(60, 40, 30, 0.38); transform-box: fill-box; transform-origin: center; animation: smoke-rise 3.2s ease-out infinite; animation-delay: calc(var(--i) * -1.05s); }
 .map .warfire.won .smoke { fill: rgba(70, 35, 20, 0.45); }
-.map .warfire .ember { fill: #ffb347; filter: drop-shadow(0 0 0.006px #ff6a1f); transform-box: fill-box; animation: ember-rise 1.8s ease-out infinite; animation-delay: calc(var(--i) * -0.37s); }
+.map .warfire .ember { fill: #ffb347; /* 动画元素不挂 drop-shadow：每帧重算滤镜，地图放大几百倍时会出色块 */ transform-box: fill-box; animation: ember-rise 1.8s ease-out infinite; animation-delay: calc(var(--i) * -0.37s); }
 @keyframes smoke-rise { 0% { transform: translateY(0.01px) scale(0.6); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-0.09px) translateX(0.02px) scale(1.8); opacity: 0; } }
 @keyframes ember-rise { 0% { transform: translate(0, 0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translate(0.015px, -0.08px); opacity: 0; } }
 .map .boom { transform-box: fill-box; }
-.map .boom circle:nth-child(2) { filter: drop-shadow(0 0 0.008px rgba(255, 200, 120, 0.9)); }
+
 .map .boom > * { animation: boom-pulse 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 @keyframes boom-pulse { 50% { transform: scale(1.12); } }
-.map .spellmark > circle { filter: drop-shadow(0 0 0.01px #b9a6ff); animation: arcane 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
-@keyframes arcane { 50% { filter: drop-shadow(0 0 0.02px #d4c8ff); transform: scale(1.1); } }
+
+.map .spellmark > circle { animation: arcane 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes arcane { 50% { opacity: 0.8; transform: scale(1.1); } }
 .map .flag-pop { animation: flag-pop 0.6s cubic-bezier(0.2, 1.6, 0.4, 1) both; transform-box: fill-box; transform-origin: center bottom; }
 @keyframes flag-pop { from { transform: scale(0); } }
-.map .ward-ring { filter: drop-shadow(0 0 0.008px #9d86ff); }
-.map .reg { transition: fill 0.6s, fill-opacity 0.6s, filter 0.25s; }
-.map .reg:hover { filter: brightness(1.08) drop-shadow(0 0 0.01px rgba(255, 230, 170, 0.8)); }
+.map .reg { transition: fill 0.6s, fill-opacity 0.6s; }
 html[data-gfx="low"] .map .warfire, html[data-motion="reduced"] .map .warfire .ember { display: none; }
 html[data-gfx="low"] .map .boom > *, html[data-motion="reduced"] .map .boom > *, html[data-gfx="low"] .map .spellmark > circle, html[data-motion="reduced"] .map .spellmark > circle { animation: none; }
 
@@ -293,5 +298,31 @@ html[data-motion="full"] .rw-node .halo, html:not([data-motion]) .rw-node .halo 
 .gfx-row.col input[type="range"] { width: 100%; accent-color: #f0b85a; }
 html:not([data-motion="reduced"]):not([data-gfx="low"]) .map .sea-route { animation: sea-flow 3s linear infinite; }
 @keyframes sea-flow { to { stroke-dashoffset: -0.068; } }
-.map .dock { filter: drop-shadow(0 0.006px 0.006px rgba(0, 0, 0, 0.45)); }
+
+/* ===== 2.0 质感、诏书与交互微动效（零闪屏） ===== */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: rgba(12, 10, 16, 0.72); }
+::-webkit-scrollbar-thumb { background: rgba(232, 184, 74, 0.25); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: rgba(240, 198, 101, 0.5); background-clip: content-box; }
+
+.btn, .vic, .seg button { transition: transform 0.18s var(--ease-spring, ease-out), box-shadow 0.25s, border-color 0.25s, background-color 0.25s; }
+.btn:active:not(:disabled), .vic:active, .seg button:active { transform: translateY(1px) scale(0.982); }
+.btn.gold { box-shadow: inset 0 1px 0 rgba(255, 242, 205, 0.3), 0 6px 22px -8px rgba(240, 180, 70, 0.55); }
+.btn.gold:hover:not(:disabled) { box-shadow: inset 0 1px 0 rgba(255, 246, 220, 0.42), 0 10px 28px -8px rgba(240, 180, 70, 0.78); }
+
+/* 终局诏书入场与火漆印悬停 */
+.decree { animation: decree-in 0.55s var(--ease-out, ease-out) both; }
+@keyframes decree-in { from { opacity: 0; transform: translateY(14px) scale(0.985); } }
+.decree .wax { transition: transform 0.35s var(--ease-spring, ease-out), box-shadow 0.35s; }
+.decree:hover .wax { transform: rotate(-6deg) scale(1.06); box-shadow: 0 10px 26px rgba(180, 40, 30, 0.55); }
+.chip.arcane { box-shadow: 0 0 14px -4px rgba(169, 139, 255, 0.55); }
+.panel.throne { box-shadow: 0 18px 44px -24px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(240, 198, 101, 0.22); }
+html[data-motion="reduced"] .decree { animation: none; }
 html[data-gfx="low"] .map .sea-ship, html[data-motion="reduced"] .map .sea-ship { display: none; }
+
+/* ===== 防闪屏（和试炼场同一套：data-safe 由共享画质系统写到 <html> 上） ===== */
+.bg[data-bg="full"]::after, .bg[data-bg="lite"]::after { display: none; }
+html[data-safe="on"] *, html[data-safe="on"] *::before, html[data-safe="on"] *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; mix-blend-mode: normal !important; }
+html[data-safe="on"] .bg::after, html[data-safe="on"] .map-fx { display: none; }
+html[data-safe="on"] .panel { background: rgba(20, 17, 25, 0.95); }
+html[data-safe="on"] .topbar.scrolled::before, html[data-safe="on"] .modal-back { background: rgba(10, 9, 13, 0.95); }

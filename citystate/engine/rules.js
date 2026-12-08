@@ -1,6 +1,6 @@
 // 规则全文：作为 system 提示逐字发给每一位城主，网页「规则」页和 RULES.md 也是这一份。
 import { DUEL, ERA } from './duel.js';
-import { TERRAIN, TAX, TAX_ORDER, BUILDINGS, BUILD_ORDER, SPELLS, SPELL_ORDER, ARCANE, ECON, MIL, EVENTS, EVENT_FX, MONSTER_REWARD, SCORE, LIMITS, START, BIND_PRESTIGE, DRAGON_ATTACK_BONUS, VICTORIES, WIN, MIN_YEARS, MAX_YEARS, ALLY, MOTIONS, MOTION_ORDER, RESOLVE, FAITH } from './constants.js';
+import { TERRAIN, TAX, TAX_ORDER, BUILDINGS, BUILD_ORDER, SPELLS, SPELL_ORDER, ARCANE, ECON, MIL, EVENTS, EVENT_FX, MONSTER_REWARD, SCORE, LIMITS, START, BIND_PRESTIGE, DRAGON, VICTORIES, WIN, MIN_YEARS, MAX_YEARS, ALLY, MOTIONS, MOTION_ORDER, RESOLVE, FAITH } from './constants.js';
 
 const pct = (v) => `${Math.round(v * 100)}%`;
 
@@ -103,7 +103,7 @@ ${terrainTable()}
 - 税率：${tax}。
 - 金币收入 =（人口 × 税率 + 地产金币）× 民心乘数 × 市场加成，再加通商条约收入，减去军饷。
 - 粮食产量 = 各地产粮之和 × 民心乘数 × 粮仓加成 × 今年的增减产（丰收祷文、枯萎诅咒、歉收）。
-- 人口：粮食收支不为负、住房有空余时，每年增长 ${ECON.growthBase} 千 + 粮食结余 × ${ECON.growthPerFood} 千（不超过住房空余）。结余为负但库存够吃，人口不长；库存也不够就断粮：每缺 1 粮少 ${ECON.starvePopPerFood} 千人，民心 ${ECON.starveStab}。人口超过住房会慢慢流失。
+- 人口：粮食收支不为负、住房有空余时，每年增长 ${ECON.growthBase} 千 + 粮食结余 × ${ECON.growthPerFood} 千（不超过住房空余）。结余为负但库存够吃，人口不长；库存也不够就断粮：缺口的一半由军队承担（每缺 1 粮逃散 ${ECON.starveDesert} 个兵，兵不够就全散），其余每缺 1 粮少 ${ECON.starvePopPerFood} 千人，民心 ${ECON.starveStab}。人口超过住房会慢慢流失。
 - 民心每年的变化 = 税率影响 + 向 ${ECON.stabTarget} 回归（差值 × ${ECON.stabPull}，四舍五入）+ 大教堂 ${ECON.cathedralStab} + 每个通商条约 +1（最多 +${ECON.pactStabMax}）+ 战争和事件的影响。
 - 移民潮：每年有（城邦数 × ${ECON.migrantPerCity}）千流民，按"吸引力"分给住房还有空余的城邦。吸引力 = max(0, 民心 − 30) + 迎接移民花的金币 × ${ECON.welcomePerGold}。每城分到的不超过自己的住房空余。
 - 庆典：在指令里写 "festival": true，花 ${ECON.festivalGold} 金举办全城庆典，声望 +${ECON.festivalPrestige}、民心 +${ECON.festivalStab}。每年最多一次。
@@ -129,13 +129,20 @@ ${spells}
 ## 十、战争
 
 - 用 attacks 进攻与你领地相邻的地块：别的城邦的领地，或者魔物巢穴、龙巢。每年最多 ${MIL.maxAttacks} 处，每处派一支部队，派出的总兵力不能超过现有兵力（减去圣战派兵）。
-- 攻方战力 = 派出兵力 × 兵营加成 × 随机系数（${MIL.rollLo}–${MIL.rollHi}），驭龙者每次进攻再 +${DRAGON_ATTACK_BONUS}。
+- 攻方战力 = 派出兵力 × 兵营加成 × 随机系数（${MIL.rollLo}–${MIL.rollHi}）；巨龙随行的那一路再 +${DRAGON.join}（见下面「巨龙」）。龙裔战士按 ${DRAGON.kinPower} 个兵算（攻守都是）。
 - 守方：被攻击城邦的"留守兵力"（总兵力 − 出征 − 圣战派兵）按各路来袭兵力的比例分到每一处被攻击的地块。守方战力 =（分到的兵力 × 兵营加成 + 民兵）× 地形乘数 × 结界加成 × 随机系数（${MIL.rollLo}–${MIL.rollHi}）。民兵：普通地块 ${MIL.militia}；首都 ${MIL.capitalMilitiaBase} + 人口 × ${MIL.capitalMilitiaPerPop}。地形乘数：首都 ${MIL.capitalMult}（有城墙 ${MIL.wallsMult}）、森林 ${TERRAIN.forest.defense}、其余 1。
 - 攻方战力大于守方战力就占领该地块（攻方 +${MIL.regionPrestige} 声望、民心 +${MIL.regionWonStab}；守方民心 ${MIL.regionLostStab}）。胜方损失 ⌈派出兵力 × ${MIL.winAtkLoss} × 守/攻⌉，守军损失分到兵力的 ${pct(MIL.winDefLoss)}；败方损失 ⌈派出兵力 × ${MIL.loseAtkLoss} × min(1, 守/攻)⌉，守军损失分到兵力 × ${MIL.loseDefLoss} × min(1, 攻/守)。
 - 几座城同时攻下同一块地，战力超出最多的那一方占领。
 - 攻下首都：守方出局，其余领地全部变回中立；攻方掠走其一半金币，声望 +${MIL.capitalPrestige}。
 - 魔物：魔物巢穴战力 ${TERRAIN.lair.monster}，龙巢战力 ${TERRAIN.dragon.monster}（都乘随机系数）。几座城同一年打同一处时兵力合并计算；获胜后出兵最多的一方得到这块地（并列则地块暂时无主），奖励按出兵比例分：魔物巢穴共 ${MONSTER_REWARD.lair.gold} 金、${MONSTER_REWARD.lair.prestige} 声望，龙巢共 ${MONSTER_REWARD.dragon.gold} 金、${MONSTER_REWARD.dragon.prestige} 声望（每方至少 2 声望）。失败的各方损失派出兵力的 ${pct(MIL.loseAtkLoss)}。
 - 出征的兵当年不参加守城，打完仗回城（扣掉损失）。
+- 巨龙（只有用驭龙契约收服了巨龙的城邦才有）：每年用 dragon 指定巨龙去哪儿，一年只能去一处：
+  - 随军 {"join": "R05"}：跟着你今年 attacks 里的那一路（打城邦或讨伐魔物都行），这一路战力 +${DRAGON.join}；打城邦时守军额外折损分到兵力的 ${pct(DRAGON.joinKill)}。
+  - 焚城 {"burn": "B"}：飞去烧一座别的城邦，不论远近。目标留守兵力折损 ${pct(DRAGON.burnPct)}（至少 ${DRAGON.burnMin}、最多 ${DRAGON.burnMax}），烧掉 ${DRAGON.burnFood} 粮、${DRAGON.burnGold} 金，民心 ${DRAGON.burnStab}；目标有守护结界时减半；目标的巨龙在家守巢时你的龙会被挡回去。焚城算敌对行为：两城条约作废，有互不侵犯或同盟算背约；停战令期间不行。焚城在战斗之前结算。
+  - 守巢 "home"：留在家里，本城各地守军战力 ×${DRAGON.homeDef}，龙袭和魔物袭扰绕道。
+  - 不写 dragon：今年有进攻就随兵力最多的一路（攻首都优先），没有进攻就守巢。巨龙出了门，家里就没有龙守了，龙袭也照常来。
+  - 龙裔战士 dragonkin：有龙的城每年最多把 ${DRAGON.kinMax} 个现有士兵淬炼成龙裔战士（每个 ${DRAGON.kinGold} 金 + ${DRAGON.kinMana} 法力，在付款阶段扣），攻守都按 ${DRAGON.kinPower} 个兵算，军饷、口粮照旧。打仗、风暴、焚城折损时龙裔战士按比例一起折损。
+  - 龙主的首都被攻破，巨龙改认攻破者为主（攻破者原来没有龙的话）；龙裔战士随城覆灭。
 - 可选规则（报告开头会写明本局是否启用）：每座城有一名试炼场冠军（新兵 < 老兵 < Haiku < Sonnet < Opus，建工坊升一档）。「决斗裁决」：两座城邦交战前，双方冠军先在试炼场真打一场（每对交战城邦每年一次），胜方这一仗战力 ×${DUEL.mult}、声望 +${DUEL.prestige}。「群雄纪元」：每 ${ERA.every} 年（第 ${ERA.offset}、${ERA.offset + ERA.every}… 年年底）举办试炼大会，冠军循环对决，前三名依次得 ${ERA.prize.map((p) => `${p.gold} 金、声望 +${p.prestige}`).join('；')}。
 
 ## 十一、外交
@@ -195,6 +202,8 @@ ${MOTION_ORDER.map((k) => `  - ${k} ${MOTIONS[k].name}${MOTIONS[k].target ? '（
   "claims": [{"region": "R12", "bid": 14}],
   "attacks": [{"region": "R05", "troops": 15}],
   "spells": [{"spell": "bless"}, {"spell": "scry", "target": "B"}],
+  "dragon": {"join": "R05"},
+  "dragonkin": 3,
   "academy_bid": 8,
   "festival": false,
   "welcome": 0,
@@ -212,6 +221,7 @@ ${MOTION_ORDER.map((k) => `  - ${k} ${MOTIONS[k].name}${MOTIONS[k].target ? '（
 
 - tax：${TAX_ORDER.join(' / ')}；build：${BUILD_ORDER.join(' / ')}；spell：${SPELL_ORDER.join(' / ')}。城邦用代号（A、B、C……F），地块用代号（R01…）。
 - recruit：每年最多招 人口千人数 × ${ECON.recruitCapPerPop} 个兵，每个 ${ECON.recruitGold} 金（有兵营 ${ECON.recruitGoldBarracks} 金）+ ${ECON.recruitPop} 千人口；人口不会被招到 2 千以下。
+- dragon、dragonkin 只有收服了巨龙才能写：dragon 写 "home"、{"join": "地块"} 或 {"burn": "城邦"}，不写就自动。
 - vote、lobby 只在会盟之年有效，其他年份写了会被驳回。preach、purge 只在启用圣堂传教时有效。
 - 校验：不合规的那一条会作废，其余照常执行，下一年报告里会告诉你哪条、为什么；整段 JSON 解析失败就当年不行动（税率沿用上一年）。
 

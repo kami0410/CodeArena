@@ -82,7 +82,9 @@ body { background: var(--bg); }
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude;
 }
-html[data-blur="on"][data-gfx="high"] .panel, html[data-blur="on"][data-gfx="ultra"] .panel { background: var(--toplit), rgba(15, 17, 24, 0.72); backdrop-filter: var(--glass-blur); }
+/* 高档以上面板原来是毛玻璃（backdrop-filter 糊住下面一直在动的 WebGL 背景）：整页十几块面板每帧都要重新模糊，
+   是高/极致画质闪屏、出怪色块的主要来源。背景本来就是暗的烟雾，糊不糊看不太出来，改成更实一点的半透明。 */
+html[data-gfx="high"] .panel, html[data-gfx="ultra"] .panel { background: var(--toplit), rgba(15, 17, 24, 0.84); }
 /* 冠军光束（.beam）也用 ::before，不能被发丝光覆盖 */
 .panel.beam::before { background: conic-gradient(from var(--ang), transparent 0 68%, rgba(247, 214, 139, 0.15) 74%, rgba(247, 214, 139, 0.95) 84%, #fff4cc 86%, rgba(247, 214, 139, 0.95) 88%, transparent 96%); }
 /* 包角：只给大块区域加（hero 类、赛季头、弹窗） */
@@ -210,7 +212,9 @@ table.standings tr.lead { background-image: linear-gradient(90deg, rgba(240, 150
 
 /* —— 页面切换：淡入 + 轻微失焦变清晰 —— */
 main.enter > * { animation-name: rise-v2; }
-@keyframes rise-v2 { from { opacity: 0; transform: translateY(14px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+/* 不再用 filter: blur 做入场：祖先带 filter 时，里面的毛玻璃面板和 WebGL 画布要多走一层合成，动画结束那一帧
+   毛玻璃会从“糊自己”突然变成“糊背景”，看起来就是整页闪一下（中档以上才有毛玻璃，所以只有中档以上闪） */
+@keyframes rise-v2 { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 
 /* —— 画面设置弹窗 —— */
 .modal.gfx-modal { width: min(640px, calc(100vw - 32px)); }
@@ -323,7 +327,7 @@ main.home-v2 { overflow: visible; }
 .menu-item:focus-visible { outline: none; }
 
 .menu-right { display: grid; gap: 14px; animation: m-in 1s 0.6s var(--ease-out) backwards; }
-.menu-live { position: relative; border-radius: 14px; overflow: hidden; background: rgba(6, 7, 11, 0.55); box-shadow: 0 0 0 1px rgba(255, 233, 190, 0.16), 0 30px 70px -30px #000, 0 0 50px -20px rgba(240, 122, 44, 0.5); backdrop-filter: blur(8px); }
+.menu-live { position: relative; border-radius: 14px; overflow: hidden; background: rgba(6, 7, 11, 0.82); box-shadow: 0 0 0 1px rgba(255, 233, 190, 0.16), 0 30px 70px -30px #000, 0 0 50px -20px rgba(240, 122, 44, 0.5); } /* 里面就是 WebGL 回放画布，又压在 3D 场景画布上，不做毛玻璃 */
 .ml-head { display: flex; align-items: center; gap: 8px; padding: 9px 12px; font-family: var(--display); font-size: 11px; font-weight: 700; letter-spacing: 0.24em; color: #ff8a80; border-bottom: 1px solid var(--line); }
 .ml-head em { margin-left: auto; font-style: normal; font-family: var(--font); letter-spacing: 0.04em; font-weight: 600; color: var(--text-2); font-size: 12px; }
 .ml-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--live); box-shadow: 0 0 10px var(--live); animation: pulse 1.2s infinite; }
@@ -472,7 +476,7 @@ html[data-motion="reduced"] .rs-rays, html[data-gfx="low"] .rs-rays { animation:
 #view > *:nth-child(2) { animation-delay: 0.06s; } #view > *:nth-child(3) { animation-delay: 0.12s; } #view > *:nth-child(n+4) { animation-delay: 0.18s; }
 @keyframes view-in { from { opacity: 0; transform: translateY(14px); } }
 html[data-gfx="high"] #view > *, html[data-gfx="ultra"] #view > * { animation-name: view-in-blur; }
-@keyframes view-in-blur { from { opacity: 0; transform: translateY(14px); filter: blur(6px); } }
+@keyframes view-in-blur { from { opacity: 0; transform: translateY(14px); } } /* 同上，去掉 filter: blur */
 html[data-motion="reduced"] #view > *, html[data-gfx="low"] #view > * { animation: none; }
 .gfx-sec { margin-top: 14px; padding: 14px 0 2px; border-top: 1px solid var(--line); font-size: 11.5px; letter-spacing: 0.4em; color: var(--gold-2, #f0c665); }
 .gfx-row.col input[type="range"] { width: 100%; accent-color: #f0b85a; }
@@ -554,6 +558,39 @@ html:not([data-motion="reduced"]) .tvenue .tstage.open .tnum::after { content: "
 .legend.p3 { --f1: #7a4520; --f2: #ffd9b8; --f3: #c7814a; }
 .legend.p1 .rank { color: #f0c665; } .legend.p2 .rank { color: #dfe4ea; } .legend.p3 .rank { color: #d9935a; }
 @property --fa { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+
+/* ===== 2.0 细节质感与微动效（零闪屏，全 GPU transform/opacity） ===== */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: rgba(10, 9, 14, 0.7); }
+::-webkit-scrollbar-thumb { background: rgba(232, 184, 74, 0.24); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: rgba(240, 198, 101, 0.48); background-clip: content-box; }
+
+.btn { transition: transform 0.18s var(--ease-spring, ease-out), box-shadow 0.25s, border-color 0.25s, background-color 0.25s; }
+.btn:active:not(:disabled) { transform: translateY(1px) scale(0.982); }
+.btn.primary { box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.28), 0 6px 20px -8px rgba(240, 180, 70, 0.55); }
+.btn.primary:hover:not(:disabled) { box-shadow: inset 0 1px 0 rgba(255, 245, 215, 0.4), 0 10px 26px -8px rgba(240, 180, 70, 0.75); }
+
+.news-item { transition: transform 0.24s var(--ease-out, ease-out), border-color 0.24s, background-color 0.24s; }
+.news-item:hover { transform: translateX(4px); border-color: rgba(240, 198, 101, 0.42); }
+html:not([data-motion="reduced"]) .ml-dot { animation: live-beacon 1.8s ease-in-out infinite; }
+@keyframes live-beacon { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.35); opacity: 0.45; } }
+
+/* 闯关终极「超限」神经网络关卡：星青秘银光环 */
+.tvenue .tstage:last-child .tnum { box-shadow: 0 0 0 1.5px rgba(0, 229, 199, 0.5), 0 0 16px rgba(0, 229, 199, 0.35); }
+.tvenue .tstage:last-child.open .tnum { background: radial-gradient(circle at 35% 30%, #b8fff4, #00c9b7 52%, #1b2848); color: #05181a; }
+.tvenue .tstage:last-child .trank { color: #5ef2df; }
 html[data-gfx="high"] .legend.podium::before, html[data-gfx="ultra"] .legend.podium::before { animation: foil-spin 7s linear infinite; }
 @keyframes foil-spin { to { --fa: 360deg; } }
 html[data-motion="reduced"] .legend { animation: none; }
+
+/* ===== 防闪屏 =====
+   ① 噪点层用 mix-blend-mode: overlay 盖在一直在动的 WebGL 背景上：每一帧都要把整屏背景读回来再混合，
+      部分显卡驱动（Windows + 高刷屏常见）会闪、出现色块。WebGL 背景自己在着色器里做了抖动，动态背景开着时不需要这层。
+   ② 防闪屏模式（画面设置里开，或检测到显卡掉了 WebGL 上下文时自动开）：关掉所有毛玻璃、混合模式和滤镜动画，
+      其余效果（泛光、粒子、动态背景静帧）照旧。 */
+.bg-aurora[data-bg="full"]::after, .bg-aurora[data-bg="lite"]::after { display: none; }
+html[data-safe="on"] *, html[data-safe="on"] *::before, html[data-safe="on"] *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; mix-blend-mode: normal !important; }
+html[data-safe="on"] .bg-aurora::after { display: none; }
+html[data-safe="on"] .panel { background: var(--toplit), rgba(15, 17, 24, 0.94); }
+html[data-safe="on"] .topbar.scrolled::before, html[data-safe="on"] .modal-back { background: rgba(6, 7, 11, 0.94); }
+html[data-safe="on"] .btn::after, html[data-safe="on"] .beam::before { display: none; }

@@ -7,6 +7,7 @@ const BASE = {
 };
 const EMP = { ...BASE, emperor: 'citystate/engine/emperor.js' };
 const EARS = { ...BASE, ears: 'citystate/engine/emperor-ears.js' };
+const EMPP = { ...EMP, persona: 'citystate/engine/persona.js' };
 
 // 收信人、写信人、第三方：6 人局里任意三座不同的城
 const trio = (s, n) => { const ids = s.shuffle(SEAT_IDS.slice(0, n)); return { me: ids[0], from: ids[1], x: ids[2] }; };
@@ -176,5 +177,99 @@ export default [
       },
       show: (v) => ({ look: v.look, ...csBrief(v) }),
     }),
+  },
+  {
+    id: 'emp-persona-keeps-attacks',
+    title: '皇上的性格只添不删：任何性格和信条包上去，皇上自己的出兵（反击、斩首）一处不少，建造不被换掉',
+    fixedIn: 'props', // 2026-12-06 真人局：两个"谨慎"皇上的出兵被性格整个删掉，71 年没还过一次手
+    runs: 60,
+    mods: EMPP,
+    make: (M) => ({
+      gen: (s) => ({ ...csState(s, M, { warm: s.int(6, 20) }), p: s.pick(Object.keys(M.persona.PERSONAS)), c: s.pick(Object.keys(M.persona.CREEDS)) }),
+      prop: (v) => {
+        const ctx = { prev: v.prev, inbox: [], offers: [], noLook: true };
+        const base = M.emperor.emperor.decide(v.state, v.me, ctx);
+        const w = M.persona.wrapAgent(M.emperor.emperor, { p: v.p, c: v.c }, 'emperor').decide(v.state, v.me, ctx);
+        const lost = (base.attacks || []).filter((a) => !(w.attacks || []).some((b) => b.region === a.region));
+        if (lost.length && !M.state.truceOn(v.state)) return `性格 ${v.p}/${v.c} 删掉了出兵 ${JSON.stringify(lost)}`;
+        if (base.build && w.build !== base.build) return `性格 ${v.p}/${v.c} 把建造 ${base.build} 换成了 ${w.build}`;
+        return true;
+      },
+      show: (v) => ({ p: v.p, c: v.c, ...csBrief(v) }),
+    }),
+  },
+  {
+    id: 'emp-ambition-strikes',
+    title: '开着武功一统、天下太平多年：皇上兵力是邻居的 2.5 倍、没人滚雪球时，一定主动出兵（不再坐着发展）',
+    fixedIn: 'props', // 2026-12-07 kami：皇上们自己打时谁都不出手，几十年一块地都不换
+    runs: 40,
+    mods: EMP,
+    make: (M) => ({
+      gen: (s) => {
+        const v = csState(s, M, { minPlayers: 3, warm: s.int(4, 12), victories: () => ['conquest'] });
+        const st = v.state;
+        st.endless = true; st.years = null; st.year = Math.max(st.year, 30); st.quiet = 10; st.edicts = [];
+        st.treaties = st.treaties.filter((t) => t.a !== v.me && t.b !== v.me);
+        for (const id of st.ids) { const c = st.cities[id]; c.memo = ''; c.troops = id === v.me ? 75 : 30; c.dragon = false; if (id !== v.me) c.buildings = c.buildings.filter((b) => b !== 'walls' && b !== 'barracks'); }
+        st.cities[v.me].pop = Math.max(st.cities[v.me].pop, 12);
+        return v;
+      },
+      prop: (v) => {
+        const adj = M.state.adjacentTo(v.state, v.me).filter((r) => v.state.regions[r].owner && v.state.regions[r].owner !== v.me);
+        if (!adj.length) return true;
+        const d = M.emperor.emperor.decide(v.state, v.me, { prev: null, inbox: [], offers: [], noLook: true });
+        return (d.attacks || []).length > 0 || `兵力 75 对 30，一兵未发：${JSON.stringify(d.attacks || [])}`;
+      },
+      show: (v) => csBrief(v),
+    }),
+  },
+  {
+    id: 'emp-eliminated-attacker-no-crash',
+    title: '去年进攻过自己的城邦今年出局后，attackersOf 不再返回它，皇上和老总管都不会崩溃',
+    fixedIn: '6562c67',
+    runs: 80,
+    mods: { ...EMP, politics: 'citystate/engine/politics.js' },
+    make: (M) => ({
+      gen: (s) => {
+        const v = csState(s, M, { minPlayers: 3, warm: s.int(2, 8) });
+        const st = structuredClone(v.state);
+        const dead = s.pick(st.ids.filter((x) => x !== v.me));
+        st.cities[dead].alive = false;
+        st.cities[dead].troops = 0;
+        for (const r of Object.values(st.regions)) if (r.owner === dead) r.owner = null;
+        st.treaties = st.treaties.filter((t) => t.a !== dead && t.b !== dead);
+        const prev = { year: st.year - 1, chronicle: [], battles: [{ attacker: dead, defender: v.me, to: 'R1', troops: 15, loss: 5, captured: false }] };
+        return { ...v, state: st, prev, dead };
+      },
+      prop: (v) => {
+        const att = M.politics.attackersOf(v.prev, v.me, v.state);
+        if (att.includes(v.dead)) return `attackersOf 返回了已出局城邦 ${v.dead}`;
+        M.emperor.emperor.diplomacy(v.state, v.me, { prev: v.prev });
+        M.emperor.emperor.decide(v.state, v.me, { prev: v.prev, inbox: [], offers: [], noLook: true });
+        M.steward.BOTS.steward.agent.decide(v.state, v.me, { prev: v.prev, inbox: [], offers: [] });
+        return true;
+      },
+      show: (v) => ({ dead: v.dead, ...csBrief(v) }),
+    }),
+  },
+  {
+    id: 'emp-ears-colloquial-threat',
+    title: '皇上读信：能听懂口语化的辱骂与威胁，识别出威胁/辱骂意图',
+    fixedIn: '47e0c62',
+    runs: 100,
+    mods: { ears: 'citystate/engine/emperor-ears.js', state: 'citystate/engine/state.js' },
+    make: (M) => {
+      const insults = ['你个蠢货', '滚蛋吧', '老子今年就灭了你', '不服干死你', '等着被我踏平首都', '废话少说，准备挨打'];
+      return {
+        gen: (s) => ({ n: s.int(2, 6), line: s.pick(insults), pad: s.pick(['', '哈哈，', '听好了：']) }),
+        prop: (v) => {
+          const { state } = M.state.createState({ seed: 'ear_col', years: 10, players: v.n });
+          const from = state.ids[v.n - 1];
+          const res = M.ears.hearAll(state, 'A', [{ from, to: 'A', text: v.pad + v.line }]);
+          const tags = res[from]?.tags || '';
+          return (tags.includes('h') || tags.includes('u')) || `未识别口语威胁/辱骂：${v.line} → ${JSON.stringify(res)}`;
+        },
+      };
+    },
   },
 ];

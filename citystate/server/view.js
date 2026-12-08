@@ -4,6 +4,8 @@
 // 没说明时谁的底牌都不揭开。只有一位真人时默认就是他。
 // 未来的事件任何时候都不发给网页。
 import { SEATS } from '../engine/constants.js';
+import { chronicleEpitaph } from '../engine/headlines.js';
+import { advise } from '../engine/advisor.js';
 
 const range = (v, step) => {
   const lo = Math.floor(v / step) * step;
@@ -81,6 +83,8 @@ export function viewGame(g, as, since = null) {
     usage: g.usage, estimate: g.estimate || { calls: 0, cost: 0 }, live: g.live,
     log: fog ? g.log.filter((l) => !l.city || l.city === H) : g.log,
     fog, human: H, humans, series: g.series || null,
+    epitaph: g.state.over ? chronicleEpitaph(g.state, g.years) : null,
+    advice: H && !g.state.over ? advise(g.state, H) : [],
     ...(part ? { partial: part } : {}),
   };
 }

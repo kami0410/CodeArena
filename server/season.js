@@ -453,7 +453,12 @@ async function generateCandidate(season, mode, g, f, prev, k, signal) {
     const scout = season.config.scout
       ? season.fighters.filter((o) => o.id !== f.id && !o.out).map((o) => ({ name: o.name, code: lastGood(season, g, o.id)?.code || '' })).filter((o) => o.code)
       : null;
-    messages.push({ role: 'user', content: evolvePrompt(mode, { gen: g, prevNotes: prev.notes, prevCode: prev.code, report: prev.reportForNext || '（无战报）', scout, engine }) });
+    const prevGen = season.generations[g - 1];
+    const topId = prevGen?.standings?.[0]?.fighterId;
+    const topF = topId && topId !== f.id ? season.fighters.find((x) => x.id === topId) : null;
+    const topNotes = topF ? prevGen?.entries?.[topId]?.notes : '';
+    const leaderInsight = topF && topNotes ? { name: topF.name, notes: topNotes.slice(0, 500) } : null;
+    messages.push({ role: 'user', content: evolvePrompt(mode, { gen: g, prevNotes: prev.notes, prevCode: prev.code, report: prev.reportForNext || '（无战报）', scout, leaderInsight, engine }) });
   }
   let attempts = 0, lastErr = null, code = null, notes = '', answered = false;
   const temperature = Math.min(1.5, f.temperature + k * 0.1);

@@ -1,7 +1,7 @@
 // 成就与称号：全部从已有战绩算出来（亲自上场 data/human.json、闯关进度、群岛争霸结果表），不另存进度。
 // 每条成就：{ id, name, desc, group, title?（拿到后可用的称号）, done, at, progress? }
 
-const SCENARIO_COUNT = 5;
+const SCENARIO_COUNT = 8;
 const VENUE_TITLE = { tank: '铁卫', cycles: '星痕', bomb: '爆破', soccer: '傀儡', planets: '航线', snake: '灵蛇', crystal: '灵晶', relic: '迷雾' };
 
 // human：亲自上场战绩；trials：trialProgress() 的结果；city：群岛争霸结果（allResults()）；venueNames：{ mode: 试炼场名 }
@@ -17,6 +17,8 @@ export function achievements({ human = [], trials = {}, city = [], venueNames = 
   add({ id: 'first_win', name: '初战告捷', desc: '亲自上场，第一次赢下一局', done: wins.length > 0, at: first(wins) });
   const opusWins = std.filter((x) => x.opp === 'builtin:opus');
   add({ id: 'beat_opus', name: '擂主克星', desc: '以标准速度击败任意一座试炼场的 Opus 擂主', title: '擂主克星', done: opusWins.length > 0, at: first(opusWins) });
+  const nnWins = std.filter((x) => x.opp === 'builtin:nn');
+  add({ id: 'beat_nn', name: '破壁者', desc: '以标准速度击败任意一座试炼场的「神经网络」超限对手', title: '破壁者', done: nnWins.length > 0, at: first(nnWins) });
   const modes = Object.keys(trials);
   const venuesWon = new Set(wins.map((x) => x.mode));
   add({ id: 'all_venues', name: '遍历群岛', desc: `在全部 ${modes.length} 座试炼场各赢一局`, done: modes.length > 0 && modes.every((m) => venuesWon.has(m)), progress: [modes.filter((m) => venuesWon.has(m)).length, modes.length] });
@@ -60,6 +62,7 @@ export function achievements({ human = [], trials = {}, city = [], venueNames = 
   cityAdd({ id: 'city_emperor', name: '弑君者', desc: '在有「皇上」参战的对局里获胜', title: '弑君者', ...pickAt((x) => x.s.won && x.r.seats.some((o) => o.kind === 'emperor')) });
   cityAdd({ id: 'city_honest', name: '守约到底', desc: '赢下一局，而且整局没有背约一次', title: '信义之主', ...pickAt((x) => x.s.won && x.s.feats && x.s.feats.betray === 0) });
   cityAdd({ id: 'city_dragon', name: '屠龙勇士', desc: '亲自执政时斩杀或收服灰烬巨龙', title: '屠龙者', ...pickAt((x) => x.s.feats?.dragon > 0) });
+  cityAdd({ id: 'city_pacifist', name: '仁者无敌', desc: '整局未背约一次，且以非武力霸业（飞升、声望、会盟、传教、商路）赢下一局', title: '仁德之君', ...pickAt((x) => x.s.won && x.s.feats?.betray === 0 && !['conquest', 'score'].includes(x.r.winnerType)) });
   cityAdd({ id: 'city_glory', name: '成就霸业', desc: '不靠积分，用一种霸业（征服、飞升、声望、会盟）赢下一局', title: '开国之君', ...pickAt((x) => x.s.won && x.r.winnerType !== 'score') });
   cityAdd({ id: 'city_six', name: '六国之主', desc: '在 6 人局里获胜', ...pickAt((x) => x.s.won && x.r.players >= 6) });
   cityAdd({ id: 'city_wonders', name: '奇观营造', desc: '一局之内建成 3 座奇观', ...pickAt((x) => (x.s.feats?.wonders || 0) >= 3) });

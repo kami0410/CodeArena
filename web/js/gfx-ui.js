@@ -43,6 +43,7 @@ export function openGfx() {
         h('div', { class: 'gfx-row col' },
           h('span', { class: 'gfx-k' }, h('b', {}, '界面风格'), h('small', {}, '新界面有问题时可以切回升级前的经典界面')),
           seg([['ashen', '灰烬（新）'], ['classic', '经典']], p.ui, (v) => setPrefs({ ui: v }))),
+        sw('safe', '防闪屏模式', '画面闪烁、出现色块时打开：关掉毛玻璃和混合特效，背景改静帧；显卡出错时会自动打开'),
         sw('fps', '显示帧率', '右下角显示当前帧率和画质档位'),
         h('div', { class: 'gfx-sec' }, '声音'),
         asw('music', '背景音乐', '大厅是火山夜的风声与钟片，城邦是鲁特琴；全部现场合成，不下载任何文件'),
@@ -62,4 +63,5 @@ export function openGfx() {
 }
 
 // 自动降档时提示一次
+addEventListener('gfx-safe', () => toast('显卡刚才出了点问题（画面可能闪了一下），已自动打开「防闪屏模式」。可以在右上角「画面」里关掉。'));
 addEventListener('gfx-downgrade', (e) => toast(`画面有点卡，已自动把画质降到「${LEVEL_NAMES[e.detail]}」。可以在右上角「画面」里调整。`));

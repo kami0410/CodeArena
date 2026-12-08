@@ -14,6 +14,13 @@ function hash(s) {
 
 export const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+const THEMES = [
+  { name: '标准试炼', desc: '原速对决，硬桥硬马拼真章', speed: 1 },
+  { name: '疾风试炼', desc: '1.2× 提速节奏，考验瞬时反应与预判', speed: 1.2 },
+  { name: '镜像试炼', desc: '后手换位起局，在陌生视角中寻找破绽', speed: 1 },
+  { name: '群岛特训', desc: '今日定图定手，全岛挑战同一张战场', speed: 1 },
+];
+
 export function dailyOf(date, modeIds, hasBot) {
   const h = hash(`daily|${date}`);
   const mode = modeIds[h % modeIds.length];
@@ -22,7 +29,8 @@ export function dailyOf(date, modeIds, hasBot) {
   let opp = TIERS[wd];
   // 某座试炼场没有这一档的程序（比如灵晶矿湾没有 Haiku/Sonnet），往强的方向找
   if (!hasBot(mode, opp.slice(8))) opp = FALLBACK.slice(FALLBACK.indexOf(opp)).concat(FALLBACK).find((o) => hasBot(mode, o.slice(8))) || opp;
-  return { date, weekday: WEEK[wd], mode, opp, seed: hash(`seed|${date}`) % 1e9, side: hash(`side|${date}`) % 2 };
+  const theme = THEMES[hash(`theme|${date}`) % THEMES.length];
+  return { date, weekday: WEEK[wd], mode, opp, seed: hash(`seed|${date}`) % 1e9, side: hash(`side|${date}`) % 2, theme };
 }
 
 // human：亲自上场战绩（带 daily 字段的才算每日挑战）

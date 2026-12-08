@@ -67,9 +67,12 @@ addEventListener('pointermove', (e) => {
     lightRaf = 0;
     const w = lightEv.target.closest?.('.mapwrap');
     if (!w || gfx?.cur?.().level === 'low') return;
+    // 变量写在烛光层自己身上：写在 .mapwrap 上会让整张 SVG 地图每次挪鼠标都重算样式
+    const c = w.querySelector('.map-fx .candle');
+    if (!c) return;
     const r = w.getBoundingClientRect();
-    w.style.setProperty('--lx', `${(((lightEv.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
-    w.style.setProperty('--ly', `${(((lightEv.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
+    c.style.setProperty('--lx', `${(((lightEv.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
+    c.style.setProperty('--ly', `${(((lightEv.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
   });
 }, { passive: true });
 

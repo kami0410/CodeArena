@@ -9,7 +9,12 @@
     "start": "node server/index.js",
     "test": "node scripts/selftest.js",
     "test:props": "node tests/props/run.js",
-    "test:props:regress": "node tests/props/regress.js"
+    "test:props:regress": "node tests/props/regress.js",
+    "bench:nn": "node scripts/bench-nn.js",
+    "bench:city": "node citystate/scripts/bench-year.js",
+    "train:nn": "node scripts/train-nn.js",
+    "train:brawl": "node scripts/train-brawl-nn.js",
+    "train:emperor": "node citystate/scripts/emperor-loop.js"
   },
   "engines": {
     "node": ">=22"

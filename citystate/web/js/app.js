@@ -88,7 +88,7 @@ function toConfig(st) {
   return {
     seats: st.seats.map((x) => (x.kind === 'llm' ? { kind: 'llm', provider: x.provider, model: x.model } : x.kind === 'human' ? { kind: 'human', ...(x.name ? { name: x.name } : {}), ...(x.champion ? { champion: x.champion } : {}) } : { kind: 'bot', bot: x.kind })),
     years: st.years, seed: st.seed, temperature: st.temperature, maxTokens: st.maxTokens,
-    mode: st.mode, victories: st.victories, budget: st.budget, duel: !!st.duel, era: !!st.era,
+    mode: st.mode, victories: st.victories, budget: st.budget, law: st.law || 'none', duel: !!st.duel, era: !!st.era,
     ...(st.format === 'series' ? { rounds: st.rounds, concurrency: st.concurrency } : {}),
   };
 }
@@ -263,6 +263,12 @@ async function homePage(view) {
         h('div', { class: 'seg' }, [[false, '关'], [true, '开']].map(([v, label]) => h('button', { class: !!st.duel === v ? 'on' : '', onclick: () => { st.duel = v; changed(); drawVic(); drawSeats(); } }, label)))),
       h('div', { class: 'row', style: 'margin-top:8px' }, '群雄纪元', h('span', { class: 'spacer' }),
         h('div', { class: 'seg' }, [[false, '关'], [true, '开']].map(([v, label]) => h('button', { class: !!st.era === v ? 'on' : '', onclick: () => { st.era = v; changed(); drawVic(); drawSeats(); } }, label)))),
+      T.ERA_LAW_ORDER ? h('div', { class: 'row', style: 'margin-top:10px;flex-wrap:wrap;gap:6px' }, '纪元法则', h('span', { class: 'spacer' }),
+        h('div', { class: 'seg', style: 'flex-wrap:wrap' }, T.ERA_LAW_ORDER.map((k) => h('button', {
+          class: (st.law || 'none') === k ? 'on' : '', title: T.ERA_LAWS[k].desc,
+          onclick: () => { st.law = k; changed(); drawVic(); },
+        }, T.ERA_LAWS[k].name)))) : null,
+      T.ERA_LAWS?.[st.law || 'none'] && (st.law || 'none') !== 'none' ? h('div', { class: 'hint', style: 'line-height:1.6;color:var(--gold,#d4af37)' }, `${T.ERA_LAWS[st.law].name}：${T.ERA_LAWS[st.law].desc}`) : null,
       st.duel ? h('div', { class: 'hint', style: 'line-height:1.6' }, '决斗裁决：两城交战前，各派一名试炼场冠军（内置程序）真打一场，胜方这一仗战力 ×1.3。') : null,
       st.era ? h('div', { class: 'hint', style: 'line-height:1.6' }, '群雄纪元：每 4 年（第 3、7、11… 年）举办一届试炼大会，各城冠军循环对决，前三名得金币和声望。城里可以建「工坊」让冠军升一档。') : null,
       st.duel || st.era ? h('div', { class: 'hint', style: 'line-height:1.6' }, '冠军：模型席位派同名内置程序，皇上派 Opus，老总管派老兵，新手派新兵，真人自己挑。所有对决都能在史书里点开看录像。') : null,

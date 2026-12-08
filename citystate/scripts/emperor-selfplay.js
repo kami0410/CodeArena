@@ -5,6 +5,7 @@
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import os from 'node:os';
 import fs from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -59,12 +60,12 @@ async function main() {
   const argv = process.argv.slice(2);
   const opt = (k, d) => (argv.find((a) => a.startsWith(`--${k}=`)) || `--${k}=${d}`).slice(k.length + 3);
   const games = Number(argv.find((a) => !a.startsWith('--')) || 4000);
-  const out = opt('out', '/tmp/selfplay.jsonl'), prefix = opt('seed', 'sp');
+  const out = opt('out', path.join(os.tmpdir(), 'selfplay.jsonl')), prefix = opt('seed', 'sp');
   const n = os.cpus().length;
   const t0 = Date.now();
   fs.writeFileSync(out, '');
   let done = 0;
-  const chunk = 100;
+  const chunk = Math.max(8, Math.min(100, Math.ceil(games / (n * 3))));
   let next = 0;
   await Promise.all(Array.from({ length: n }, async () => {
     while (next < games) {

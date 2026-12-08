@@ -3,7 +3,7 @@
 // 火山口升起的烟柱（被熔岩从下面照亮）、远处小岛、星空、月亮、飘飞的火星。
 // 全部程序化生成，无贴图。按画质档位调步数和分辨率；不支持 WebGL 时调用方退回静态背景。
 
-import { cur as gfx, governor, onChange } from './gfx.js';
+import { cur as gfx, governor, onChange, reportGlitch } from './gfx.js';
 
 const VERT = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
 
@@ -213,7 +213,9 @@ export function initScene(host) {
   canvas.className = 'scene-gl';
   canvas.setAttribute('aria-hidden', 'true');
   host.prepend(canvas);
-  const gl = canvas.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+  // 不指定 powerPreference：同一页面里的几块 WebGL 画布偏好不一致时，多显卡/虚拟显示器的机器上 Chrome 可能把它们放到
+  // 不同的适配器上，合成时跨卡拷贝，表现就是闪屏、花屏
+  const gl = canvas.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false });
   if (!gl) { canvas.remove(); return null; }
   const sh = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
   let prog;
@@ -233,7 +235,7 @@ export function initScene(host) {
   const U = {};
   for (const n of ['res', 't', 'mouse', 'q', 'fade', 'erupt']) U[n] = gl.getUniformLocation(prog, n);
 
-  let raf = 0, alive = true, visible = true, t0 = performance.now(), erupt = 0, lastFrame = 0;
+  let still = false, raf = 0, alive = true, visible = true, t0 = performance.now(), erupt = 0, lastFrame = 0;
   const mouse = [0.5, 0.5], target = [0.5, 0.5];
   let scale = 0.5;
   const size = () => {
@@ -245,9 +247,13 @@ export function initScene(host) {
     // 光线步进按像素计费：再按总像素封顶，4K/超宽屏上不至于压垮显卡
     const budget = s.level === 'ultra' ? 2.4e6 : s.level === 'high' ? 1.4e6 : 0.6e6;
     const kk = Math.min(k, Math.sqrt(budget / Math.max(1, r.width * r.height)));
-    canvas.width = Math.max(200, Math.round(r.width * kk));
-    canvas.height = Math.max(120, Math.round(r.height * kk));
-    gl.viewport(0, 0, canvas.width, canvas.height);
+    const w = Math.max(200, Math.round(r.width * kk)), hh = Math.max(120, Math.round(r.height * kk));
+    // 尺寸没变就别重设：给 canvas.width 赋值（哪怕同一个数）会把画面清成黑的，下一帧画上之前就是一次黑闪
+    if (canvas.width === w && canvas.height === hh) return;
+    canvas.width = w; canvas.height = hh;
+    gl.viewport(0, 0, w, hh);
+    lastFrame = 0; // 尺寸变了马上重画，不等节流
+    if (!alive && still) stillFrame(); // 静帧模式下没有循环，自己补画一帧
   };
   const frame = (now) => {
     if (!alive) return;
@@ -273,14 +279,20 @@ export function initScene(host) {
   addEventListener('pointermove', onMove, { passive: true });
   const ro = new ResizeObserver(size); ro.observe(host);
   const io = new IntersectionObserver((es) => { visible = es[0].isIntersecting; }); io.observe(host);
-  const off = onChange((s) => { if (s.level === 'low' || s.backdrop === 'off') api.destroy(); else size(); });
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); api.destroy(); });
+  const stillFrame = () => { alive = true; lastFrame = 0; frame(performance.now() + 30000); alive = false; cancelAnimationFrame(raf); };
+  const off = onChange((s) => {
+    if (s.level === 'low' || s.backdrop === 'off') return api.destroy();
+    size();
+    if (s.backdrop === 'static' && !still) { still = true; stillFrame(); } // 例如刚打开防闪屏模式
+    else if (s.backdrop !== 'static' && still) { still = false; alive = true; raf = requestAnimationFrame(frame); }
+  });
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); api.destroy(); reportGlitch('主菜单场景'); });
   size();
-  if (gfx().backdrop === 'static' ) { frame(performance.now() + 30000); alive = false; cancelAnimationFrame(raf); }
+  if (gfx().backdrop === 'static') { still = true; stillFrame(); }
   else raf = requestAnimationFrame(frame);
   const api = {
     erupt() { erupt = 1; },
-    destroy() { alive = false; cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); off(); removeEventListener('pointermove', onMove); canvas.remove(); },
+    destroy() { alive = false; still = false; cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); off(); removeEventListener('pointermove', onMove); canvas.remove(); },
   };
   return api;
 }

@@ -196,7 +196,7 @@ export function wrapAgent(agent, ps, bot) {
   return {
     diplomacy(state, id, ctx) {
       const d = agent.diplomacy(state, id, { ...ctx, persona: ps });
-      if (ps.p === 'mercantile' || ps.c === 'commerce') {
+      if ((ps.p === 'mercantile' || ps.c === 'commerce') && bot !== 'emperor') { // 皇上自己会挑通商对象（不给侵略者递约）
         const have = new Set((d.offers || []).map((o) => `${o.type}:${o.to}`));
         const add = alive(state).filter((x) => x !== id && !treatyBetween(state, 'pact', id, x) && !have.has(`pact:${x}`)).map((x) => ({ to: x, type: 'pact' }));
         d.offers = [...(d.offers || []), ...add].slice(0, 4);
@@ -206,8 +206,22 @@ export function wrapAgent(agent, ps, bot) {
     decide(state, id, ctx = {}) {
       let out = agent.decide(state, id, { ...ctx, persona: ps });
       out = { ...out };
-      out = mod(out, state, id, honor, ctx);
-      out = creed(out, state, id, honor, ctx);
+      if (bot === 'emperor') {
+        // 皇上的性格只添不删：自己的出兵（反击、斩首）、建造、竞拍照旧，性格只能多加一处进攻、多招点兵、空着时补个建造。
+        // （2026-12-06 真人局：两个"谨慎"皇上的出兵被性格整个删掉，71 年没还过一次手）
+        const base = out;
+        let m = JSON.parse(JSON.stringify(out));
+        m = creed(mod(m, state, id, honor, ctx), state, id, honor, ctx);
+        out = { ...base };
+        const extra = (m.attacks || []).filter((a) => !(base.attacks || []).some((b) => b.region === a.region));
+        if (extra.length) out.attacks = [...(base.attacks || []), ...extra].slice(0, MIL.maxAttacks);
+        if ((m.recruit || 0) > (base.recruit || 0)) out.recruit = m.recruit;
+        if (!base.build && m.build) out.build = m.build;
+        if (!(base.preach || []).length && (m.preach || []).length) out.preach = m.preach;
+      } else {
+        out = mod(out, state, id, honor, ctx);
+        out = creed(out, state, id, honor, ctx);
+      }
       const me = state.cities[id];
       if (out.recruit) out.recruit = Math.min(out.recruit, Math.floor(me.pop * ECON.recruitCapPerPop));
       if (truceOn(state)) { // 停战令期间不打别国、不施敌对法术

@@ -22,7 +22,7 @@ for (const mode of MODE_LIST) {
     let ticks = 0, ms = 0, size = 0, errs = 0, slow = 0;
     const reasons = {};
     for (const seed of seeds) {
-      const { result, botReports, replay, simMs } = simulate({ modeId: mode.id, bots: [a, b], seed, record: true });
+      const { result, botReports, replay, simMs } = simulate({ modeId: mode.id, bots: [a, b], seed, record: true, fast: true });
       if (result.winner === 0) tally.w0++; else if (result.winner === 1) tally.w1++; else tally.d++;
       ticks += result.ticks; ms += simMs; size += JSON.stringify(replay).length;
       reasons[result.reason] = (reasons[result.reason] || 0) + 1;
@@ -48,7 +48,7 @@ for (const mode of FFA_LIST) {
   let slow = 0, ticks = 0;
   for (const seed of seeds) {
     const order = ids.map((_, k) => ids[(k + seed) % ids.length]);
-    const { result, botReports, replay } = simulate({ modeId: mode.id, bots: order.map((id) => builtinBot(mode.id, id)), seed, record: true });
+    const { result, botReports, replay } = simulate({ modeId: mode.id, bots: order.map((id) => builtinBot(mode.id, id)), seed, record: true, fast: true });
     ticks += result.ticks;
     const ok = result.places.length === mode.players && result.places.every((p) => p >= 1 && p <= mode.players) && result.places.includes(1) && replay.frames[0].s.length === mode.players;
     if (!ok) { failed = true; console.log('  !! 名次不对', result.places); }
@@ -119,7 +119,7 @@ if (!ts.errors.length) failed = true;
     { mode: 'tank', opp: 'builtin:veteran', res: 'w', speed: 0.6, time: 2 },
   ];
   const pg = trialProgress(tr, human).tank;
-  const ok1 = pg.length === 5 && pg[0].cleared && pg[1].unlocked && !pg[1].cleared && !pg[2].unlocked;
+  const ok1 = pg.length === 6 && pg[0].cleared && pg[1].unlocked && !pg[1].cleared && !pg[2].unlocked;
   const A = achievements({ human, trials: { tank: pg }, city: [{ id: 'g', at: 5, players: 4, winnerType: 'council', scenario: 'council', seats: [{ kind: 'human', won: true, goal: true, feats: { betray: 0 } }] }], venueNames: { tank: '坦克' } });
   const has = (id) => A.list.find((a) => a.id === id)?.done;
   const ok2 = has('first_win') && !has('beat_opus') && has('city_glory') && has('city_scenario') && !has('city_scenario_all');

@@ -12,8 +12,9 @@ import { resolveYear } from '../engine/resolve.js';
 import { BOTS } from '../engine/steward.js';
 import { rollPersona, personaLabel, wrapAgent } from '../engine/persona.js';
 import { eventsFor, hasGlobal } from '../engine/events.js';
-import { SEATS, MIN_PLAYERS, MAX_PLAYERS, MIN_YEARS, MAX_YEARS, TERRAIN, CLAIMABLE, BUILDINGS, BUILD_ORDER, SPELLS, SPELL_ORDER, EVENTS, ECON, LIMITS, VICTORY_ORDER, WIN, FAITH } from '../engine/constants.js';
+import { SEATS, MIN_PLAYERS, MAX_PLAYERS, MIN_YEARS, MAX_YEARS, TERRAIN, CLAIMABLE, BUILDINGS, BUILD_ORDER, SPELLS, SPELL_ORDER, EVENTS, ECON, LIMITS, VICTORY_ORDER, WIN, FAITH, DRAGON, ERA_LAWS } from '../engine/constants.js';
 import { randomSeed } from '../engine/rng.js';
+import { botThink } from './bot-pool.js';
 import { newId, saveGame, loadGame, loadGameHead, gameStamp, listGameIds, deleteGame, addUsage, getUsage } from './store.js';
 
 export const events = new EventEmitter();
@@ -36,7 +37,7 @@ export function snapshot(state) {
     const c = state.cities[id];
     cities[id] = {
       gold: c.gold, food: c.food, mana: c.mana, pop: c.pop, stability: c.stability, troops: c.troops, prestige: c.prestige,
-      research: c.research, arcane: arcaneLevel(c), buildings: c.buildings.slice(), tax: c.tax, alive: c.alive, dragon: c.dragon,
+      research: c.research, arcane: arcaneLevel(c), buildings: c.buildings.slice(), tax: c.tax, alive: c.alive, dragon: c.dragon, dragonkin: c.dragonkin || 0,
       score: c.score, regions: owned(state, id).length, eliminatedYear: c.eliminatedYear,
       ascension: c.ascension || 0, seals: c.seals || 0, renown: c.renown || 0,
       ...(c.faith ? { faith: { ...c.faith }, faithYears: c.faithYears || 0 } : {}), ...(c.tradeYears ? { tradeYears: c.tradeYears } : {}),
@@ -96,7 +97,8 @@ export function normalizeConfig(body, deps) {
     s.persona = rollPersona(seed, i, s.bot);
     if (s.persona) s.label += `（${personaLabel(s.persona)}）`;
   });
-  return { seed, years, endless, victories, budget, players: out.length, seats: out, temperature, maxTokens, ...(body.duel ? { duel: true } : {}), ...(body.era ? { era: true } : {}) };
+  const law = ERA_LAWS[body.law] ? body.law : 'none';
+  return { seed, years, endless, victories, budget, players: out.length, seats: out, temperature, maxTokens, ...(law !== 'none' ? { law } : {}), ...(body.duel ? { duel: true } : {}), ...(body.era ? { era: true } : {}) };
 }
 
 // 花费上限（美元）；空、0 或非法 = 不限
@@ -361,6 +363,7 @@ function humanContext(state, id) {
     edicts: activeEdicts(state).map((e) => ({ type: e.type, target: e.target, until: e.until })),
     truce: !!truceOn(state),
     sanctioned: alive(state).filter((x) => sanctioned(state, x)),
+    dragon: c.dragon ? { kin: c.dragonkin || 0, kinMax: Math.min(DRAGON.kinMax, Math.max(0, c.troops - (c.dragonkin || 0))), kinGold: DRAGON.kinGold, kinMana: DRAGON.kinMana, join: DRAGON.join, homeDef: DRAGON.homeDef } : null,
     recruitCap: Math.floor(c.pop * ECON.recruitCapPerPop),
     recruitCost: c.buildings.includes('barracks') ? ECON.recruitGoldBarracks : ECON.recruitGold,
     limits: { messages: LIMITS.messages, offers: LIMITS.offers, message: LIMITS.message, memo: LIMITS.memo, claimMin: ECON.claimMinBid, academyMin: ECON.academyMinBid, festival: ECON.festivalGold },
@@ -483,13 +486,6 @@ async function run(L, deps) {
   }
 }
 
-const wrapped = new WeakMap();
-function personaAgent(seat) {
-  let a = wrapped.get(seat);
-  if (!a) { a = wrapAgent(BOTS[seat.bot].agent, seat.persona, seat.bot); wrapped.set(seat, a); }
-  return a;
-}
-
 // 一位城主的一次行动。返回 { raw, thought, json, error, usage, cost, ms, attempts, model }
 async function act(L, deps, id, phase, report, ctx) {
   const g = L.game;
@@ -499,8 +495,7 @@ async function act(L, deps, id, phase, report, ctx) {
   setStatus(g, id, { status: 'thinking', since: t0 });
   try {
     if (seat.kind === 'bot') {
-      const agent = seat.persona ? personaAgent(seat) : BOTS[seat.bot].agent;
-      const json = phase === 'diplomacy' ? agent.diplomacy(g.state, id, { phase, ...ctx }) : agent.decide(g.state, id, { phase, ...ctx });
+      const json = await botThink({ bot: seat.bot, persona: seat.persona, phase, state: g.state, id, ctx: { phase, ...ctx } });
       return { raw: JSON.stringify(json, null, 2), json, thought: '', ms: Date.now() - t0, report };
     }
     if (seat.kind === 'human') {

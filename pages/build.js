@@ -45,15 +45,18 @@ write('package.json', JSON.stringify({ type: 'module' }));
   process.env.ARENA_DATA ||= fs.mkdtempSync(path.join(os.tmpdir(), 'arena-pages-')); // 别碰真实存档
   const { MODES } = await import('../modes/index.js');
   const { simulate } = await import('../server/simulate.js');
-  const { builtinBot } = await import('../server/roster.js');
+  const { builtinBot, hasBuiltin } = await import('../server/roster.js');
   for (const id of Object.keys(MODES)) {
-    const have = path.join(ROOT, 'data', `demo-${id}.json`);
-    if (fs.existsSync(have)) { write(`data/demo-${id}.json`, fs.readFileSync(have)); continue; }
     if (MODES[id].players && MODES[id].players !== 2) continue;
-    const a = builtinBot(id, 'veteran');
-    const b = { ...builtinBot(id, 'veteran'), name: '老兵二号', color: '#7fe3ff' };
-    const r = simulate({ modeId: id, bots: [{ ...a, color: '#ff4d6d', name: '老兵一号' }, b], seed: 7, record: true });
-    write(`data/demo-${id}.json`, JSON.stringify(r.replay));
+    const apex = hasBuiltin(id, 'nn') && hasBuiltin(id, 'opus');
+    const name = `demo-${apex ? 'apex-' : ''}${id}.json`;
+    const have = path.join(ROOT, 'data', name);
+    if (fs.existsSync(have)) { write(`data/${name}`, fs.readFileSync(have)); continue; }
+    const bots = apex
+      ? [{ ...builtinBot(id, 'nn'), color: '#00e5c7', name: '神经网络' }, { ...builtinBot(id, 'opus'), color: '#ff8a3d', name: 'Opus 5.5' }]
+      : [{ ...builtinBot(id, 'veteran'), color: '#ff4d6d', name: '老兵一号' }, { ...builtinBot(id, 'veteran'), name: '老兵二号', color: '#7fe3ff' }];
+    const r = simulate({ modeId: id, bots, seed: 7, record: true, fast: true });
+    write(`data/${name}`, JSON.stringify(r.replay));
   }
 }
 

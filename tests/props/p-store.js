@@ -48,4 +48,36 @@ export default [
       },
     }),
   },
+  {
+    id: 'cs-store-recovers-partial-write',
+    title: '城邦存档：写到一半留下的残行不会污染存档，下次保存后自动整体重写并可无损读回',
+    fixedIn: '6562c67',
+    runs: 40,
+    mods: { store: 'citystate/server/store.js' },
+    make: (M) => ({
+      gen: (s) => ({
+        seed: s.int(0, 1e6),
+        file: s.pick(['years.jsonl', 'snapshots.jsonl', 'log.jsonl']),
+        junk: s.pick(['{"year":99,"text":"截断', '{"broken":', 'half-line-garbage']),
+      }),
+      prop: (v) => {
+        const id = `g_corrupt_${v.seed}_${Math.random().toString(36).slice(2, 8)}`;
+        const DATA = process.env.CITYSTATE_DATA;
+        const g = { id, status: 'running', config: { seats: [] }, state: { year: 2 }, years: [{ year: 1, text: '第一年' }], snapshots: [{ y: 1 }], log: [{ t: 1, text: 'ok' }] };
+        try {
+          M.store.saveGame(g, { now: true });
+          const target = path.join(DATA, 'games', id, v.file);
+          fs.appendFileSync(target, v.junk);
+          g.years.push({ year: 2, text: '第二年' });
+          g.snapshots.push({ y: 2 });
+          g.log.push({ t: 2, text: 'healed' });
+          M.store.saveGame(g, { now: true });
+          const back = M.store.loadGame(id);
+          return canon(back) === canon(g) || `修复后读回不一致（污染文件 ${v.file}）`;
+        } finally {
+          try { M.store.deleteGame(id); } catch {}
+        }
+      },
+    }),
+  },
 ];

@@ -1,6 +1,6 @@
 // 局面报告：每位城主每个阶段拿到的文字报告。所有城主同一个模板，数字都替他们算好。
 import { DUEL, ERA, CHAMPS, CHAMP_NAME, champOf, nextTourney } from './duel.js';
-import { TERRAIN, TAX, TAX_ORDER, BUILDINGS, BUILD_ORDER, SPELLS, SPELL_ORDER, ARCANE, ECON, MIL, EVENTS, CLAIMABLE, VICTORIES, VICTORY_ORDER, WIN, ALLY, MOTIONS, MOTION_ORDER, RESOLVE, FAITH, stabilityWord } from './constants.js';
+import { TERRAIN, TAX, TAX_ORDER, BUILDINGS, BUILD_ORDER, SPELLS, SPELL_ORDER, ARCANE, ECON, MIL, EVENTS, CLAIMABLE, VICTORIES, VICTORY_ORDER, WIN, ALLY, MOTIONS, MOTION_ORDER, RESOLVE, FAITH, DRAGON, stabilityWord } from './constants.js';
 import { dominantCreed, buildable, alive, owned, adjacentTo, arcaneLevel, has, treatiesOf, partnerOf, militia, terrainMult, economy, growthFrom, migrantShares, scoreOf, housing, round1, victoryOn, isCouncilYear, nextCouncil, renownLead, buildLock, allyOf, activeEdicts, truceOn, sanctioned, motionsOpen } from './state.js';
 import { eventsFor, globalsFor, eventText } from './events.js';
 import { spellCost, sanitizeText } from './orders.js';
@@ -29,7 +29,7 @@ export function publicCity(state, id) {
   return {
     id, name: c.name, alive: c.alive,
     regions: owned(state, id).length, pop: c.pop, stability: c.stability, prestige: c.prestige,
-    arcane: arcaneLevel(c), buildings: c.buildings, tax: c.tax, dragon: c.dragon,
+    arcane: arcaneLevel(c), buildings: c.buildings, tax: c.tax, dragon: c.dragon, dragonkin: c.dragonkin || 0,
     troops: range(c.troops, 10), gold: range(c.gold, 25), food: range(c.food, 20), mana: range(c.mana, 10),
     score: c.score,
   };
@@ -73,7 +73,7 @@ export function makeReport(state, id, ctx = {}) {
   if (next !== undefined) arc += `（${next} 升 ${L1 + 1} 级${L1 + 1 >= 2 && !has(c, 'tower') ? '，但需要先建法师塔' : ''}）`;
   const canCast = SPELL_ORDER.filter((s) => SPELLS[s].level <= L1).map((s) => `${s} ${SPELLS[s].name} ${spellCost(state, s)}法力`);
   L.push(`${arc}；可施法术：${canCast.join('、')}`);
-  if (c.dragon) L.push('巨龙与你缔结了契约：你的每次进攻战力 +20，龙袭对你无效。');
+  if (c.dragon) L.push(`巨龙与你缔结了契约，今年听你调遣（dragon）：随军出征那一路战力 +${DRAGON.join}；或飞去焚烧任意一座敌城；或留在家里守巢（守军 ×${DRAGON.homeDef}、龙袭绕道）。麾下龙裔战士 ${c.dragonkin || 0} 个（攻守各顶 ${DRAGON.kinPower} 个兵），今年还能淬炼 ${Math.min(DRAGON.kinMax, Math.max(0, c.troops - (c.dragonkin || 0)))} 个（每个 ${DRAGON.kinGold} 金 + ${DRAGON.kinMana} 法力）。`);
   const built = c.buildings.map((b) => BUILDINGS[b].name);
   const avail = buildable(state).filter((b) => !has(c, b)).map((b) => {
     const d = BUILDINGS[b];
@@ -161,7 +161,7 @@ export function makeReport(state, id, ctx = {}) {
     const rlist = owned(state, x).map((r) => r.id).join(' ');
     const exact = allyOf(state, id) === x;
     const stock = exact ? `盟友情报：兵力 ${o.troops}、金币 ${o.gold}、粮食 ${o.food}、法力 ${o.mana}` : `兵力约 ${p.troops}、金币约 ${p.gold}、粮食约 ${p.food}、法力约 ${p.mana}`;
-    L.push(`${nm(x)}：领地 ${p.regions}（${rlist}）、人口 ${p.pop} 千、民心 ${p.stability}、声望 ${p.prestige}、奥术 ${p.arcane} 级、税率 ${p.tax}、建筑 ${p.buildings.map((b) => BUILDINGS[b].name).join('、') || '无'}${p.dragon ? '、有巨龙' : ''}；${stock}；得分 ${p.score}`);
+    L.push(`${nm(x)}：领地 ${p.regions}（${rlist}）、人口 ${p.pop} 千、民心 ${p.stability}、声望 ${p.prestige}、奥术 ${p.arcane} 级、税率 ${p.tax}、建筑 ${p.buildings.map((b) => BUILDINGS[b].name).join('、') || '无'}${p.dragon ? `、有巨龙${p.dragonkin ? `（龙裔战士 ${p.dragonkin}）` : ''}` : ''}；${stock}；得分 ${p.score}`);
   }
   for (const s of c.scry) {
     const t = state.cities[s.target];

@@ -1,11 +1,11 @@
 // 一年的同时结算。输入是校验过的指令，输出新状态和这一年的编年史。确定性：同样的状态和指令一定得到同样的结果。
 import { rng } from './rng.js';
-import { BUILDINGS, SPELLS, SPELL_ORDER, TERRAIN, EVENTS, EVENT_FX, ECON, MIL, MONSTER_REWARD, BIND_PRESTIGE, DRAGON_ATTACK_BONUS, TAX, WIN, VICTORIES, ENDLESS_SAFETY, STALEMATE, ALLY, MOTIONS, RESOLVE, FAITH } from './constants.js';
+import { BUILDINGS, SPELLS, SPELL_ORDER, TERRAIN, EVENTS, EVENT_FX, ECON, MIL, MONSTER_REWARD, BIND_PRESTIGE, DRAGON, TAX, WIN, VICTORIES, ENDLESS_SAFETY, STALEMATE, ALLY, MOTIONS, RESOLVE, FAITH } from './constants.js';
 import {
   alive, owned, adjacentTo, arcaneLevel, has, treatyBetween, militia, terrainMult, economy, growthFrom,
   migrantShares, scoreOf, round1, clamp, housing, gainResearch, isCouncilYear, renownMet, victoryOn,
   allyOf, allied, sanctioned, truceOn, motionsOpen, faithOf, dominantCreed, faithMet, tradeMet,
-  cloneState,
+  cloneGameState,
 } from './state.js';
 import { eventsFor, hasGlobal, extendEvents } from './events.js';
 import { emptyOrders, spellCost } from './orders.js';
@@ -16,19 +16,19 @@ const pairKey = (a, b) => (a < b ? `${a}${b}` : `${b}${a}`);
 const andList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join('、')}和${xs[xs.length - 1]}`);
 const TREATY_NAME = { pact: '通商条约', peace: '互不侵犯条约', alliance: '同盟' };
 
-export function resolveYear(prev, { offers = [], decisions = {}, rejects = {}, duels = {}, tourney = null } = {}) {
-  const state = cloneState(prev);
+export function resolveYear(prev, { offers = [], decisions = {}, rejects = {}, duels = {}, tourney = null, sim = false } = {}) {
+  const state = cloneGameState(prev);
   const Y = state.year;
   const owners0 = Object.values(state.regions).map((r) => r.owner || '').join(',');
   // 旧存档里没有霸业相关的字段
   state.council ||= [];
   state.edicts ||= [];
   state.motions ||= [];
-  for (const c of Object.values(state.cities)) { c.ascension ??= 0; c.seals ??= 0; c.renown ??= 0; }
+  for (const c of Object.values(state.cities)) { c.ascension ??= 0; c.seals ??= 0; c.renown ??= 0; c.dragonkin ??= 0; }
   const chron = [];
   const battles = [];
   const fb = Object.fromEntries(state.ids.map((id) => [id, [...(rejects[id] || [])]]));
-  const add = (kind, text, cities = [], extra = {}) => chron.push({ kind, text, cities, ...extra });
+  const add = sim ? () => {} : (kind, text, cities = [], extra = {}) => chron.push({ kind, text, cities, ...extra });
   const C = (id) => state.cities[id];
   const nm = (id) => C(id).name;
   const rn = (rid) => `${state.regions[rid].name}`;
@@ -36,8 +36,8 @@ export function resolveYear(prev, { offers = [], decisions = {}, rejects = {}, d
   const ord = (id) => decisions[id] || emptyOrders();
   const stabDelta = Object.fromEntries(live.map((id) => [id, 0]));
   const foodMod = Object.fromEntries(live.map((id) => [id, 1]));
-  const startAdj = Object.fromEntries(live.map((id) => [id, new Set(adjacentTo(state, id))]));
-  const startOwned = Object.fromEntries(live.map((id) => [id, owned(state, id).map((r) => r.id)]));
+  const startAdj = Object.fromEntries(live.map((id) => [id, new Set(adjacentTo(prev, id))]));
+  const startOwned = Object.fromEntries(live.map((id) => [id, owned(prev, id).map((r) => r.id)]));
   const startPeace = new Set(state.treaties.filter((t) => t.type === 'peace' || t.type === 'alliance').map((t) => pairKey(t.a, t.b)));
   const startAlly = new Set(state.treaties.filter((t) => t.type === 'alliance').map((t) => pairKey(t.a, t.b)));
   const truce = truceOn(state);
@@ -247,6 +247,19 @@ export function resolveYear(prev, { offers = [], decisions = {}, rejects = {}, d
       c.pop = round1(c.pop - n * ECON.recruitPop);
       recruits[id] = n;
     }
+    if (o.dragonkin > 0 && c.dragon) {
+      const kinG = state.law === 'dragon_tide' ? Math.ceil(DRAGON.kinGold / 2) : DRAGON.kinGold;
+      const kinM = state.law === 'dragon_tide' ? Math.ceil(DRAGON.kinMana / 2) : DRAGON.kinMana;
+      let n = Math.min(o.dragonkin, DRAGON.kinMax, Math.max(0, c.troops - c.dragonkin), Math.floor(c.gold / kinG), Math.floor(c.mana / kinM));
+      n = Math.max(0, n);
+      if (n < o.dragonkin) fb[id].push(`龙裔战士：想淬炼 ${o.dragonkin} 个，兵、金或法力只够 ${n} 个`);
+      if (n) {
+        c.gold -= n * kinG;
+        c.mana -= n * kinM;
+        c.dragonkin += n;
+        add('dragon', `${nm(id)}的巨龙向 ${n} 名士兵吐出龙息，他们浴火而出，成了龙裔战士（${n * kinG} 金、${n * kinM} 法力；现有龙裔战士 ${c.dragonkin}）。`, [id], { dragonkin: n });
+      }
+    }
     for (const cl of o.claims) {
       if (c.pop < ECON.claimMinPop) { fb[id].push(`殖民 ${cl.region}：人口不足 ${ECON.claimMinPop} 千，派不出移民`); continue; }
       if (!pay(cl.bid)) { fb[id].push(`殖民 ${cl.region} 出价 ${cl.bid} 金，钱不够，没有参与`); continue; }
@@ -297,6 +310,10 @@ export function resolveYear(prev, { offers = [], decisions = {}, rejects = {}, d
     }
     crusade[id] = hasGlobal(state, 'crusade') ? Math.min(o.crusade || 0, c.troops) : 0;
   }
+
+  // 龙裔战士按比例跟着兵力一起折损：先记下比例（淬炼之后、风暴之前）
+  const kinShare = Object.fromEntries(live.map((id) => [id, C(id).troops > 0 ? Math.min(1, (C(id).dragonkin || 0) / C(id).troops) : 0]));
+  const kinFix = (id) => { const c = C(id); if (c.dragonkin) c.dragonkin = Math.max(0, Math.min(c.dragonkin, Math.round(c.troops * kinShare[id]), c.troops)); };
 
   // 3. 法术
   const warded = new Set(cast.filter((s) => s.spell === 'ward').map((s) => s.id));
@@ -362,7 +379,36 @@ export function resolveYear(prev, { offers = [], decisions = {}, rejects = {}, d
     add('dragon', `驭龙！${nm(id)}的大法师与巨龙缔结契约，灰烬龙巢归入${nm(id)}版图（声望 +${BIND_PRESTIGE}）。从此巨龙为${nm(id)}而战。`, [id], { region: dr.id });
   }
 
+  // 3b. 巨龙焚城（驭龙者的 dragon 指令）
+  const kinMult = (id) => 1 + (kinShare[id] || 0) * (DRAGON.kinPower - 1);
+  const dragonOrder = (id) => (C(id).dragon ? ord(id).dragon : null);
+  // 巨龙今年会不会待在家里（焚城和随军都算出门；自动模式下有进攻令就出门）
+  const dragonStays = (id) => { const d = dragonOrder(id); return C(id).dragon && (d ? d.mode === 'home' : !ord(id).attacks.length); };
+  for (const id of live) {
+    const d = dragonOrder(id);
+    if (!d || d.mode !== 'burn') continue;
+    const t = d.target, tc = C(t);
+    if (!tc.alive) continue;
+    if (truce) { fb[id].push('停战令生效中，巨龙没有出击'); continue; }
+    betray(id, t, '驱龙焚城');
+    hostile.add(pairKey(id, t));
+    if (tc.dragon && dragonStays(t)) {
+      add('dragon', `${nm(id)}驱使巨龙扑向${nm(t)}，却撞上了盘踞在${nm(t)}城头的另一头巨龙。两头龙在半空撕咬了一整夜，各自带伤飞回，${nm(t)}毫发无损。`, [id, t], { target: t, from: id, burn: true, blocked: true });
+      continue;
+    }
+    const half = warded.has(t) ? 0.5 : 1;
+    const pool = Math.max(0, tc.troops - (crusade[t] || 0));
+    const kill = Math.min(pool, Math.round(Math.min(DRAGON.burnMax, Math.max(DRAGON.burnMin, pool * DRAGON.burnPct)) * half));
+    const f = Math.min(tc.food, Math.round(DRAGON.burnFood * half));
+    const g = Math.min(tc.gold, Math.round(DRAGON.burnGold * half));
+    tc.troops -= kill; tc.food -= f; tc.gold -= g;
+    kinFix(t);
+    if (stabDelta[t] !== undefined) stabDelta[t] += Math.round(DRAGON.burnStab * half);
+    add('dragon', `龙焰焚城！${nm(id)}的巨龙掠过${nm(t)}上空，一路喷火${half < 1 ? '（守护结界挡下了一半）' : ''}：${nm(t)}折损 ${kill} 兵，烧掉 ${f} 粮、${g} 金，民心 ${Math.round(DRAGON.burnStab * half)}。`, [id, t], { target: t, from: id, burn: true });
+  }
+
   // 4. 战斗
+  for (const id of live) kinFix(id);
   const sent = {}, home = {};
   const atks = [];
   for (const id of live) {
@@ -386,12 +432,25 @@ export function resolveYear(prev, { offers = [], decisions = {}, rejects = {}, d
     sent[id] = atks.filter((a) => a.id === id).reduce((s, a) => s + a.troops, 0);
     home[id] = c.troops - sent[id] - crusade[id];
   }
+  // 巨龙随哪一路出征：指定的那一路；没写就随兵力最多的一路（首都优先）；焚城的不随军；没有进攻就守巢
+  const dragonWith = {}, dragonHome = {};
+  for (const id of live) {
+    if (!C(id).dragon) continue;
+    const d = dragonOrder(id);
+    const mine = atks.filter((a) => a.id === id);
+    if (d?.mode === 'burn') continue;
+    if (d?.mode === 'join' && mine.some((a) => a.region === d.region)) dragonWith[id] = d.region;
+    else if (!d && mine.length) {
+      const best = [...mine].sort((a, b) => (state.regions[b.region].type === 'capital') - (state.regions[a.region].type === 'capital') || b.troops - a.troops)[0];
+      dragonWith[id] = best.region;
+    } else dragonHome[id] = true;
+  }
   const roll = (...tags) => { const r = rng(state.seed, 'battle', Y, ...tags); return r.float(MIL.rollLo, MIL.rollHi); };
   const atkPower = (a) => {
     const c = C(a.id);
-    let p = a.troops * (has(c, 'barracks') ? MIL.barracksMult : 1) * roll(a.region, a.id, 'atk');
+    let p = a.troops * kinMult(a.id) * (has(c, 'barracks') ? MIL.barracksMult : 1) * roll(a.region, a.id, 'atk');
     if (c.stability < 25) p *= MIL.lowStabAttackMult;
-    if (c.dragon) p += DRAGON_ATTACK_BONUS;
+    if (dragonWith[a.id] === a.region) p += DRAGON.join;
     return p;
   };
   const fromRegion = (id, target) => {
@@ -448,7 +507,7 @@ export function resolveYear(prev, { offers = [], decisions = {}, rejects = {}, d
       const k = `${pairKey(a.id, allyOf(state, a.id))}>${D}`;
       if (!jointSeen.has(k)) { jointSeen.add(k); add('aid', `合纵！${nm(a.id)}与盟友${nm(allyOf(state, a.id))}同年夹击${nm(D)}（双方战力 ×${ALLY.jointMult}）。`, [a.id, allyOf(state, a.id), D], { ally: true }); }
     }
-    const def = (alloc * (has(dc, 'barracks') ? MIL.barracksMult : 1) + militia(state, reg)) * (quaked.has(D) && reg.type === 'capital' ? 1 : terrainMult(state, reg)) * (warded.has(D) ? MIL.wardMult : 1) * roll(a.region, a.id, 'def');
+    const def = (alloc * kinMult(D) * (has(dc, 'barracks') ? MIL.barracksMult : 1) + militia(state, reg)) * (quaked.has(D) && reg.type === 'capital' ? 1 : terrainMult(state, reg)) * (warded.has(D) ? MIL.wardMult : 1) * (dragonHome[D] ? DRAGON.homeDef : 1) * roll(a.region, a.id, 'def');
     const du = duelOf(a.id, D);
     const dm = du ? (du.winner === a.id ? [DUEL.mult, 1] : [1, DUEL.mult]) : [1, 1];
     atk *= dm[0];
@@ -463,7 +522,7 @@ export function resolveYear(prev, { offers = [], decisions = {}, rejects = {}, d
   for (const r of results) {
     const ratio = r.def / r.atk;
     const aLoss = r.win ? Math.ceil(r.troops * MIL.winAtkLoss * ratio) : Math.ceil(r.troops * MIL.loseAtkLoss * Math.min(1, ratio));
-    const dLoss = r.win ? r.alloc * MIL.winDefLoss : r.alloc * MIL.loseDefLoss * Math.min(1, r.atk / r.def);
+    const dLoss = (r.win ? r.alloc * MIL.winDefLoss : r.alloc * MIL.loseDefLoss * Math.min(1, r.atk / r.def)) + (dragonWith[r.id] === r.region ? r.alloc * DRAGON.joinKill : 0);
     r.aLoss = Math.min(r.troops, aLoss);
     defLoss[r.D] = (defLoss[r.D] || 0) + dLoss;
     C(r.id).troops -= r.aLoss;
@@ -488,8 +547,9 @@ export function resolveYear(prev, { offers = [], decisions = {}, rejects = {}, d
   for (const r of results) {
     const reg = state.regions[r.region];
     const captured = captureOf[r.region] === r && C(r.D).alive && reg.owner === r.D;
-    const head = `${nm(r.id)}出兵 ${r.troops} 攻打${nm(r.D)}的${reg.name}（战力 ${r.atk.toFixed(1)} 对 ${r.def.toFixed(1)}）`;
-    battles.push({ attacker: r.id, defender: r.D, from: fromRegion(r.id, r.region), to: r.region, troops: r.troops, atk: round1(r.atk), def: round1(r.def), win: r.win, captured, loss: r.aLoss });
+    const withDragon = dragonWith[r.id] === r.region;
+    const head = `${nm(r.id)}出兵 ${r.troops} ${withDragon ? '、驱巨龙开路，' : ''}攻打${nm(r.D)}的${reg.name}${dragonHome[r.D] ? `（${nm(r.D)}的巨龙在城头助守）` : ''}（战力 ${r.atk.toFixed(1)} 对 ${r.def.toFixed(1)}）`;
+    battles.push({ attacker: r.id, defender: r.D, from: fromRegion(r.id, r.region), to: r.region, troops: r.troops, atk: round1(r.atk), def: round1(r.def), win: r.win, captured, loss: r.aLoss, ...(withDragon ? { dragon: true } : {}), ...(dragonHome[r.D] ? { dragonDef: true } : {}) });
     if (!r.win) {
       add('battle', `${head}，被击退，折损 ${r.aLoss} 兵。`, [r.id, r.D], { region: r.region });
       continue;
@@ -520,6 +580,18 @@ export function resolveYear(prev, { offers = [], decisions = {}, rejects = {}, d
     c.eliminatedYear = Y;
     c.eliminatedBy = e.by;
     c.troops = 0;
+    c.dragonkin = 0;
+    if (c.dragon) {
+      c.dragon = false;
+      if (C(e.by).alive && !C(e.by).dragon) {
+        C(e.by).dragon = true;
+        state.dragon = { ...state.dragon, boundBy: e.by };
+        add('dragon', `巨龙易主！${nm(e.id)}城破，巨龙盘旋三圈，落在了${nm(e.by)}的军旗旁。从此巨龙为${nm(e.by)}而战。`, [e.by, e.id], { dragonNewMaster: e.by });
+      } else {
+        state.dragon = { ...state.dragon, boundBy: null };
+        add('dragon', `${nm(e.id)}城破，巨龙无主，振翅飞入灰烬云海。`, [e.id]);
+      }
+    }
     for (const reg of Object.values(state.regions)) if (reg.owner === e.id) { reg.owner = null; reg.acquired = null; }
     state.treaties = state.treaties.filter((t) => t.a !== e.id && t.b !== e.id);
     c.finalScore = scoreOf(state, e.id).total;
@@ -537,12 +609,12 @@ export function resolveYear(prev, { offers = [], decisions = {}, rejects = {}, d
     const total = powers.reduce((s, a) => s + a.atk, 0);
     const def = TERRAIN[kind].monster * roll(rid, 'monster');
     const win = total > def;
-    const names = powers.map((a) => `${nm(a.id)} ${a.troops} 兵`).join('、');
+    const names = powers.map((a) => `${nm(a.id)} ${a.troops} 兵${dragonWith[a.id] === rid ? '（巨龙随行）' : ''}`).join('、');
     for (const a of powers) {
       const loss = Math.min(a.troops, win ? Math.ceil(a.troops * MIL.winAtkLoss * def / total) : Math.ceil(a.troops * MIL.loseAtkLoss));
       C(a.id).troops -= loss;
       a.loss = loss;
-      battles.push({ attacker: a.id, defender: null, from: fromRegion(a.id, rid), to: rid, troops: a.troops, atk: round1(a.atk), def: round1(def), win, captured: false, loss, monster: kind });
+      battles.push({ attacker: a.id, defender: null, from: fromRegion(a.id, rid), to: rid, troops: a.troops, atk: round1(a.atk), def: round1(def), win, captured: false, loss, monster: kind, ...(dragonWith[a.id] === rid ? { dragon: true } : {}) });
     }
     if (!win) {
       add(kind === 'dragon' ? 'dragon' : 'battle', `${names}讨伐${reg.name}（战力 ${total.toFixed(1)} 对 ${def.toFixed(1)}），${kind === 'dragon' ? '巨龙' : '魔物'}击退了他们。`, powers.map((a) => a.id), { region: rid });
@@ -669,7 +741,9 @@ export function resolveYear(prev, { offers = [], decisions = {}, rejects = {}, d
   }
 
   // 6. 新兵入营
+  for (const id of live2) kinFix(id);
   for (const id of live2) C(id).troops += recruits[id] || 0;
+  for (const id of live2) kinShare[id] = C(id).troops > 0 ? Math.min(1, (C(id).dragonkin || 0) / C(id).troops) : 0;
 
   // 7a. 事件后果
   for (const id of live2) {
@@ -699,7 +773,7 @@ export function resolveYear(prev, { offers = [], decisions = {}, rejects = {}, d
         }
       } else if (ev.type === 'raid') {
         const beast = state.dragon.alive ? '巨龙' : '魔物';
-        if (c.dragon) { add('event', `${beast}远远望见${nm(id)}城头盘踞的巨龙，掉头飞走了。`, [id], { event: 'raid' }); continue; }
+        if (c.dragon && dragonHome[id]) { add('event', `${beast}远远望见${nm(id)}城头盘踞的巨龙，掉头飞走了。`, [id], { event: 'raid' }); continue; }
         const str = EVENT_FX.raidPerSeverity * s * rng(state.seed, 'raid', Y, id).float(MIL.rollLo, MIL.rollHi);
         const def = Math.max(0, home[id]) * (has(c, 'barracks') ? MIL.barracksMult : 1) * (has(c, 'walls') ? 1.3 : 1) * (warded.has(id) ? MIL.wardMult : 1);
         if (def >= str) {
@@ -751,10 +825,14 @@ export function resolveYear(prev, { offers = [], decisions = {}, rejects = {}, d
       starve = true;
       const shortage = -food;
       food = 0;
-      const lost = round1(shortage * ECON.starvePopPerFood);
+      // 兵先饿：缺口的一半由军队承担，每缺 1 粮逃散 ECON.starveDesert 个兵；剩下的缺口才饿死百姓
+      const desert = Math.min(c.troops, Math.ceil(shortage * ECON.starveDesertShare) * ECON.starveDesert);
+      c.troops -= desert;
+      const popShort = Math.max(0, shortage - desert / ECON.starveDesert);
+      const lost = round1(popShort * ECON.starvePopPerFood);
       c.pop = round1(Math.max(0.5, c.pop - lost));
       stabDelta[id] += ECON.starveStab;
-      add('famine', `${nm(id)}断粮，缺口 ${shortage}，饿死和逃散 ${lost} 千人（民心 ${ECON.starveStab}）。`, [id]);
+      add('famine', `${nm(id)}断粮，缺口 ${shortage}，${desert ? `${desert} 个兵饿得逃散，` : ''}饿死和逃散 ${lost} 千人（民心 ${ECON.starveStab}）。`, [id]);
     } else growth = growthFrom(c.pop, e.housing, food, e.food.net);
     if (food > e.food.storage) {
       fb[id].push(`粮仓满了，${food - e.food.storage} 粮食放坏了`);
@@ -803,6 +881,8 @@ export function resolveYear(prev, { offers = [], decisions = {}, rejects = {}, d
     c.food = Math.max(0, Math.round(c.food));
     c.mana = Math.max(0, Math.round(c.mana));
     c.troops = Math.max(0, Math.round(c.troops));
+    if (c.alive && kinShare[id] !== undefined) kinFix(id);
+    c.dragonkin = Math.max(0, Math.min(c.dragonkin || 0, c.troops));
     c.prestige = Math.round(c.prestige);
     if (c.alive) {
       const m = ord(id).memo;

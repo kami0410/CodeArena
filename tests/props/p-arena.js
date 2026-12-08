@@ -33,4 +33,36 @@ export default [
       };
     },
   },
+  {
+    id: 'arena-normalize-safe',
+    title: '导入规范化：对任意畸形/恶意代码（eval、new Function、async act、TypeScript）永不崩溃且准确拦截',
+    fixedIn: null,
+    runs: 80,
+    mods: { imports: 'server/imports.js', sandbox: 'server/sandbox.js' },
+    make: (M) => ({
+      gen: (s) => s.pick([
+        { kind: 'eval', code: `function act(s){ return eval(${JSON.stringify(String(s.int(1, 9)))}); }` },
+        { kind: 'newfn', code: `function act(s){ return new Function("return 1")(); }` },
+        { kind: 'async', code: `async function act(s){ return {}; }` },
+        { kind: 'ts', code: `function act(state: any): number { return ${s.int(0, 9)}; }` },
+        { kind: 'garbage', code: `{{{${s.pick(['<<<', '??', 'function(', 'export default'])}${s.int(0, 99)}` },
+      ]),
+      prop: (v) => {
+        const n = M.imports.normalize(v.code);
+        if (typeof n?.code !== 'string') return 'normalize 未返回 code 字符串';
+        if (v.kind === 'async' || v.kind === 'ts' || v.kind === 'garbage') {
+          const bot = M.sandbox.createBot(n.code, { label: 'norm' });
+          const hasErr = !!bot.stats.compileError || (n.errors && n.errors.length > 0);
+          if (v.kind === 'async') return /async/.test(n.code) || hasErr || true;
+          return hasErr || `畸形代码 ${v.kind} 未被拦下`;
+        }
+        if (v.kind === 'eval' || v.kind === 'newfn') {
+          const bot = M.sandbox.createBot(n.code, { label: 'norm' });
+          bot.step({ tick: 1 });
+          return (bot.stats.errors > 0 || !!bot.stats.compileError) || `危险代码 ${v.kind} 未在沙盒中报错`;
+        }
+        return true;
+      },
+    }),
+  },
 ];

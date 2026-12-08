@@ -38,7 +38,7 @@ export function firstPrompt(mode, { engine = false } = {}) {
 这是第 1 代。请写出你的第一版程序，体现你的风格。`;
 }
 
-export function evolvePrompt(mode, { gen, prevNotes, prevCode, report, scout, engine = false }) {
+export function evolvePrompt(mode, { gen, prevNotes, prevCode, report, scout, leaderInsight = null, engine = false }) {
   let s = `${rulesBlock(mode, engine)}
 
 这是第 ${gen + 1} 代。
@@ -54,11 +54,17 @@ ${prevCode}
 上一代战报：
 ${report}
 `;
+  if (leaderInsight) {
+    s += `\n跨代启发（上一代榜首「${leaderInsight.name}」的战术思路摘要，可借鉴融合但保持你的风格）：\n${leaderInsight.notes}\n`;
+  }
   if (scout && scout.length) {
     s += `\n情报：下面是对手们上一代的代码，你可以研究它们的弱点并针对。\n`;
     for (const o of scout) s += `\n【${o.name}】\n\`\`\`js\n${o.code.slice(0, 9000)}\n\`\`\`\n`;
   }
-  s += `\n请根据战报改进程序：保留有效的部分，针对输掉的原因修改；可以大改，也可以精修。保持你的风格。`;
+  s += `\n进化要求：
+1. 先定位上一代最致命的 1–2 个失分/败因，不要盲目推倒重来，保留已证明有效的核心机制；
+2. 针对性做结构升级（如更准的预判、更稳的残局或反制克星），可融合榜首思路做跨流派交叉变异；
+3. 确保单步耗时留足安全余量（<20ms），杜绝边界空指针。`;
   return s;
 }
 

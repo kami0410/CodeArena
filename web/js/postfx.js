@@ -3,7 +3,7 @@
 // 叠在原画布上面显示；原画布照常绘制（录视频、截图、降级时直接露出来）。
 // 任何一步失败（不支持 WebGL、编译失败、上下文丢失）都会自动关掉，退回原画布。
 
-import { settings } from './gfx.js';
+import { reportGlitch, settings } from './gfx.js';
 
 const VS = `attribute vec2 p; varying vec2 uv; void main(){ uv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }`;
 
@@ -66,7 +66,7 @@ export class PostFX {
     src.after(this.canvas);
     this.ok = this.init();
     if (!this.ok) this.dispose();
-    this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.ok = false; this.canvas.style.display = 'none'; });
+    this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.ok = false; this.canvas.style.display = 'none'; if (!this.disposing) reportGlitch('比赛后期'); });
   }
 
   init() {
@@ -182,6 +182,7 @@ export class PostFX {
 
   dispose() {
     const gl = this.gl;
+    this.disposing = true; // 自己主动释放上下文也会触发 webglcontextlost，别当成显卡出错
     try { gl?.getExtension('WEBGL_lose_context')?.loseContext(); } catch {}
     this.canvas.remove();
     this.ok = false;

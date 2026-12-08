@@ -54,7 +54,7 @@ export async function home() {
           item('06', '群英殿', '两边战绩合在一张榜上', () => go('#/legends')))),
       h('div', { class: 'menu-right' },
         h('div', { class: 'menu-live' },
-          h('div', { class: 'ml-head' }, h('span', { class: 'ml-dot' }), 'LIVE', h('em', {}, `${heroMode.name} · 老兵内战`)),
+          h('div', { class: 'ml-head' }, h('span', { class: 'ml-dot' }), 'LIVE', h('em', {}, `${heroMode.name} · 巅峰实况（神经网络 vs Opus）`)),
           liveHost),
         news)),
     h('div', { class: 'menu-foot' },
@@ -73,16 +73,27 @@ export async function home() {
     players.push(new Player(liveHost, r, { compact: true, loop: true, speed: 1, postfx: true }));
   }).catch(() => {});
 
-  // 右下：最近动态（群岛争霸对局 + 赛季）
+  // 右下：今日试炼 + 最近动态（群岛争霸对局 + 赛季）
   const newsItem = (tag, title, sub, href) => h('a', { class: 'news-item', href }, h('span', { class: 'ni-tag' }, tag), h('span', { class: 'ni-t' }, title), h('span', { class: 'ni-s' }, sub));
+  let dailyCard = null;
   const fillNews = (cityGames = []) => {
     const items = [];
+    if (dailyCard) items.push(dailyCard);
     for (const g of cityGames.slice(0, 2)) items.push(newsItem('争霸', g.seats.map((x) => x.name).join(' · '), `${g.status === 'finished' ? '已结束' : CITY_STATUS[g.status] || g.status || ''} · 第 ${g.year} 年`, `/city/#/g/${g.id}`));
-    for (const s of store.seasons.slice(0, 3 - items.length)) items.push(newsItem('试炼', s.name || s.title || '赛季', `${s.status === 'done' ? '已完赛' : '进行中'}${s.createdAt ? ` · ${ago(s.createdAt)}` : ''}`, `#/season/${s.id}`));
-    news.replaceChildren(...(items.length ? [h('div', { class: 'news-head' }, '最近战况'), ...items] : []));
+    for (const s of store.seasons.slice(0, Math.max(1, 3 - items.length))) items.push(newsItem('试炼', s.name || s.title || '赛季', `${s.status === 'done' ? '已完赛' : '进行中'}${s.createdAt ? ` · ${ago(s.createdAt)}` : ''}`, `#/season/${s.id}`));
+    news.replaceChildren(...(items.length ? [h('div', { class: 'news-head' }, '岛上热点'), ...items] : []));
   };
-  fillNews();
-  if (store.state.city) api('/city/api/games').then((list) => { if (news.isConnected) fillNews(list); }).catch(() => {});
+  let cachedCity = [];
+  fillNews(cachedCity);
+  api('/api/daily').then((d) => {
+    if (!news.isConnected || !d?.today) return;
+    const t = d.today;
+    const mName = modes.find((x) => x.id === t.mode)?.name || t.mode;
+    const th = t.theme?.name ? ` · ${t.theme.name}` : '';
+    dailyCard = newsItem(t.won ? '已通关' : '日课', `${t.weekday}每日挑战 · ${mName}${th}`, `${t.won ? '今日已过关' : '点击应战'} · 当前连胜 ${d.progress?.streak || 0} 天`, '#/trials');
+    fillNews(cachedCity);
+  }).catch(() => {});
+  if (store.state.city) api('/city/api/games').then((list) => { cachedCity = list || []; if (news.isConnected) fillNews(cachedCity); }).catch(() => {});
 
   // ② 试炼场画廊：3D 环形卡片，中间一张最大
   const track = h('div', { class: 'gallery-track' });

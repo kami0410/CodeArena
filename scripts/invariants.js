@@ -9,6 +9,7 @@
 //   6. 贪吃蛇、光轮：两边做互为镜像的动作时，局面始终中心对称（引擎不偏袒任何一方）
 import { MODES } from '../modes/index.js';
 import { makeRng } from '../modes/util.js';
+import { createTable } from '../shared/rating.js';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('-'));
 const GAMES = Number(args[0] || 40);
@@ -81,6 +82,16 @@ function run(mode, seed, actSeed, check) {
     if (check) {
       inv(world.tick === t0 + 1, '每步 tick 恰好 +1', { mode: mode.id, seed, actSeed, tick: world.tick });
       inv(finiteDeep(snap), '快照里没有 NaN / Infinity', { mode: mode.id, seed, actSeed, tick: world.tick });
+      if (mode.id === 'planets' && world.planets) {
+        for (const p of world.planets) inv(p.ships >= 0, '星域争霸：星球兵力非负', { mode: mode.id, seed, tick: world.tick, ships: p.ships });
+        for (const f of world.fleets || []) inv(f.ships > 0, '星域争霸：舰队兵力为正', { mode: mode.id, seed, tick: world.tick, ships: f.ships });
+      }
+      if (mode.id === 'soccer' && world.score) {
+        inv(world.score.every((x) => Number.isInteger(x) && x >= 0), '足球：比分为非负整数', { mode: mode.id, seed, tick: world.tick, score: world.score });
+      }
+      if (mode.id === 'tank' && world.tanks) {
+        for (const tk of world.tanks) inv(tk.hp >= 0, '坦克：生命值非负', { mode: mode.id, seed, tick: world.tick, hp: tk.hp });
+      }
     }
     frames.push(JSON.stringify(snap));
     if (world.tick >= mode.maxTicks && check) inv(mode.isOver(world), 'tick 到上限时对局一定结束', { mode: mode.id, seed, tick: world.tick });
@@ -167,6 +178,27 @@ for (const mode of Object.values(MODES)) {
     }
   }
   console.log(`${mode.id}：${GAMES} 局，${((Date.now() - tm) / 1000).toFixed(1)} 秒`);
+}
+// A7：Weng-Lin 贝叶斯评分不变式（有限性、σ>0、σ单调不增、顺序无关、胜者涨分）
+{
+  const R = makeRng(20261208);
+  for (let t = 0; t < 100; t++) {
+    const t1 = createTable(), t2 = createTable();
+    const k = R.int(2, 6);
+    const names = Array.from({ length: k }, (_, i) => `P${i}`);
+    const entries = names.map((key) => ({ key, rank: R.int(1, k) }));
+    const shuf = entries.slice().sort(() => R.next() - 0.5);
+    t1.rate(entries); t2.rate(shuf);
+    for (const key of names) {
+      const a = t1.display(key), b = t2.display(key);
+      inv(Number.isFinite(a.mu) && Number.isFinite(a.sigma) && a.sigma > 0, 'Weng-Lin：μ/σ 有限且 σ > 0', { mode: 'rating', t, key, a });
+      inv(a.sigma <= 25 / 3 + 1e-6, 'Weng-Lin：σ 单调不增', { mode: 'rating', t, key, a });
+      inv(Math.abs(a.mu - b.mu) < 1e-9 && Math.abs(a.sigma - b.sigma) < 1e-9, 'Weng-Lin：结果与输入顺序无关', { mode: 'rating', t, key, a, b });
+    }
+    const eq = createTable();
+    eq.rate([{ key: 'W', rank: 1 }, { key: 'L', rank: 2 }]);
+    inv(eq.display('W').mu > eq.display('L').mu, 'Weng-Lin：同分起跑胜者 μ 高于败者', { mode: 'rating', t });
+  }
 }
 console.log(`共 ${checks} 次检查，用时 ${((Date.now() - t0) / 1000).toFixed(1)} 秒`);
 if (!fails.length) { console.log('全部不变式成立'); process.exit(0); }

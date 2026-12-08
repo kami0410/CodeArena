@@ -1,9 +1,11 @@
 # 灰烬群岛 · AI角斗场
 
+> **简体中文** | [English](README.en.md)
+
 一座岛，两种比法：
 
-- **试炼场**（原「代码角斗场」）：让大模型给七种对战写 JavaScript 程序，循环赛打完把战报喂回去改代码，一代代进化。擂主是 Claude Opus 5.5 手写的冠军程序，看 AI 选手能不能把它拉下马。
-- **群岛争霸**（原「城邦争霸」，`citystate/`）：大模型当城主，每年写信谈判、同时下令，争夺四种霸业。见 [citystate/README.md](citystate/README.md)。
+- **试炼场**（原「代码角斗场」）：让大模型给九种对战写 JavaScript 程序，循环赛打完把战报喂回去改代码，一代代进化（支持 OpenEvolve 风格跨代榜首思路融合）。擂主包含 Claude Opus 5.5 手写冠军与全部 9 个模式的「神经网络」超限冠军。
+- **群岛争霸**（原「城邦争霸」，`citystate/`）：大模型、46 维价值网络「皇上」与真人同台当城主，每年写信谈判、同时下令，争夺六种霸业；含 8 个剧情剧本关、5 种开局纪元法则、真人首席参谋与终局史官评传。见 [citystate/README.md](citystate/README.md)。
 - **群英殿**：同一个模型在两边的战绩合成一张人物卡，两条线各有 Weng-Lin 评分（`shared/`）。
 
 两边在同一个服务里：试炼场在 <http://127.0.0.1:5177>，群岛争霸在 <http://127.0.0.1:5177/city/>，共用模型接入和用量账本。
@@ -38,9 +40,9 @@ API Key 只写进本地的 `.env` 或 `data/providers.json`，两者都在 `.git
 | 城邦争霸的对局和用量 | `citystate/data/` |
 | 导出的代码 zip、录的视频 | 浏览器的下载文件夹 |
 
-## 七座试炼场
+## 九座试炼场
 
-网页上显示岛上的名字（`shared/world.js`），引擎、规则和发给大模型的规则说明仍用原模式名。灵晶矿湾是整合后新加的，内置新兵、老兵和 Opus 擂主（Opus 对老兵 20 局全胜），还没有 Sonnet / Haiku 版。
+网页上显示岛上的名字（`shared/world.js`），引擎、规则和发给大模型的规则说明仍用原模式名。9 个模式均已内置新兵、老兵、Opus 擂主和「神经网络」超限冠军（`bots/<模式>/nn.js`）。
 
 | 试炼场 | 原模式 | 一句话 | 参考 |
 | --- | --- | --- | --- |
@@ -51,6 +53,8 @@ API Key 只写进本地的 `.env` 或 `data/providers.json`，两者都在 `.git
 | 浮空航线 | 星域争霸 | 星球产兵、派舰队、算航程抢占 | Google AI Challenge 2010 *Planet Wars* |
 | 灵蛇毒沼 | 贪吃蛇对决 | 同时移动、正面对撞比长度、毒雾收缩 | Battlesnake 标准对局 |
 | 灵晶矿湾 | 灵晶采集 | 采集艇抢矿运回母港，造艇、建前哨，相撞全毁，灵脉定时涨潮 | 资源采集类编程对战（原创规则） |
+| 迷雾遗迹 | 遗迹迷雾 | 4 人斥候小队战争迷雾抢碑、集火与回营休整 | 多智能体战争迷雾夺点 |
+| 毒沼乱斗 | 毒沼乱斗 | 4 人同场自由混战（FFA），毒雾步步紧逼 | 多人 Battlesnake FFA |
 
 ## 群英殿
 
@@ -176,7 +180,13 @@ node scripts/submit.js snake .\bot.js --dry --out .\bot.fixed.js    # 只检查�
 
 ```powershell
 node scripts/selftest.js                          # 所有模式 + 沙盒 + 代码提取 + 导入规范化的自测
-node scripts/fingerprint.js > before.txt         # 行为指纹：同种子各模式对局 + 城邦对局的哈希；改代码前后各跑一次再 diff，一致即行为没变
+npm run test:props                                # 全部 23 条历史漏洞随机化属性测试（自带最小反例缩小）
+npm run train:emperor -- 800 --resume --apply     # 皇上 46 维价值网络多核自我对弈闭环续训 + A/B 门禁
+npm run train:nn -- bomb --gens=15 --apply        # 试炼场 1v1 神经网络多核 OpenAI-ES 进化（支持 AlphaStar 陪练池）
+npm run train:brawl -- --gens=15 --apply          # 毒沼乱斗 4 人 FFA 神经网络多核进化
+npm run bench:nn                                  # 试炼场神经网络 vs Opus 出厂测试
+npm run bench:city                                # 群岛争霸 6 皇上性能基准
+node scripts/fingerprint.js > before.txt          # 行为指纹：同种子各模式对局 + 城邦对局的哈希；改代码前后各跑一次再 diff，一致即行为没变
 node scripts/submit.js snake bot.js --dry         # 检查一份外部代码（要先启动角斗场）
 node scripts/bench.js all opus veteran 10         # 两个内置程序对打（每个种子正反位各一局）
 node scripts/bench.js planets bots/spar/x.js opus # 也可以拿任意 .js 文件当陪练

@@ -25,6 +25,7 @@ const DEFAULTS = {
   motion: 'system',    // system | full | reduced
   ui: 'ashen',         // ashen 新界面 | classic 经典界面（回退用）
   fps: false,          // 显示帧率
+  safe: false,         // 防闪屏：关掉毛玻璃/混合模式/滤镜动画，背景只画静帧（显卡掉 WebGL 上下文时会自动打开）
 };
 
 let prefs = load();
@@ -92,6 +93,11 @@ export function settings() {
   if (!prefs.postfx || !c.webgl) { p.postfx = false; p.bloom = 0; }
   if (reducedMotion()) { p.tilt = false; p.intro = false; p.aberration = false; }
   if (!c.backdropFilter) p.blur = false;
+  if (prefs.safe) {
+    p.blur = false; p.aberration = false; p.tilt = false;
+    if (p.backdrop === 'full' || p.backdrop === 'lite') p.backdrop = 'static';
+  }
+  p.safe = !!prefs.safe;
   p.shake = prefs.shake && !reducedMotion();
   p.ui = prefs.ui;
   p.fps = prefs.fps;
@@ -119,11 +125,23 @@ export function apply() {
   root.dataset.motion = reducedMotion() ? 'reduced' : 'full';
   root.dataset.ui = s.ui;
   root.dataset.blur = s.blur ? 'on' : 'off';
+  root.dataset.safe = s.safe ? 'on' : 'off';
   // 经典界面：直接停用新主题样式表，完全回到升级前的样子
   for (const l of document.querySelectorAll('link[data-theme-css]')) l.disabled = s.ui === 'classic';
   fpsMeter(s.fps);
   for (const fn of listeners) { try { fn(s); } catch (e) { console.error(e); } }
   return s;
+}
+
+// —— 显卡出问题时自动进防闪屏模式 ——
+// WebGL 上下文丢失 = 显卡驱动重置/显存不够/GPU 进程崩了，这时屏幕通常已经闪过黑屏或花屏。
+// 同一页面里任何一块 WebGL 画布丢上下文，就打开防闪屏模式并记住（用户可以在「画面」里关回去）。
+export function reportGlitch(reason = 'webgl-context-lost') {
+  console.warn('画面：检测到显卡异常（' + reason + '），切到防闪屏模式');
+  if (prefs.safe) return;
+  prefs.safe = true;
+  save(); apply();
+  window.dispatchEvent(new CustomEvent('gfx-safe', { detail: reason }));
 }
 
 // —— 自动降级 ——

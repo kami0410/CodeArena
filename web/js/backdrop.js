@@ -2,7 +2,7 @@
 // 全部在一个片元着色器里程序化生成（没有贴图），按画质档位降分辨率/降帧率；
 // 不支持 WebGL 或用户关掉动态背景时，退回 CSS 渐变（.bg-aurora）。
 
-import { governor, onChange, settings } from './gfx.js';
+import { governor, onChange, reportGlitch, settings } from './gfx.js';
 
 const VERT = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
 
@@ -104,7 +104,7 @@ export function initBackdrop(host = document.querySelector('.bg-aurora'), { acce
   let cfg = settings();
 
   function setup() {
-    gl = canvas.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'low-power', preserveDrawingBuffer: false });
+    gl = canvas.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false, preserveDrawingBuffer: false });
     if (!gl) return false;
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
     try {
@@ -176,7 +176,7 @@ export function initBackdrop(host = document.querySelector('.bg-aurora'), { acce
   const onResize = () => { size(); if (cfg.backdrop === 'static' && gl) draw(t0 + 40000); };
   addEventListener('pointermove', onMove, { passive: true });
   addEventListener('resize', onResize);
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); stop(); gl = null; });
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); stop(); gl = null; reportGlitch('背景画布'); });
   canvas.addEventListener('webglcontextrestored', () => start());
   const off = onChange(() => start());
   start();

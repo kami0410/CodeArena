@@ -19,7 +19,7 @@ const series = await import('./series.js');
 const { viewGame, viewerSeat, fogged } = await import('./view.js');
 const { rulesText } = await import('../engine/rules.js');
 const { BOTS } = await import('../engine/steward.js');
-const { SEATS, MIN_PLAYERS, MAX_PLAYERS, MIN_YEARS, MAX_YEARS, DEFAULT_YEARS, TERRAIN, BUILDINGS, SPELLS, EVENTS, TAX, ECON, MIL, LIMITS, VICTORIES, VICTORY_ORDER, WIN, ENDLESS_SAFETY, STALEMATE, ALLY, MOTIONS, MOTION_ORDER, RESOLVE, FAITH } = await import('../engine/constants.js');
+const { SEATS, MIN_PLAYERS, MAX_PLAYERS, MIN_YEARS, MAX_YEARS, DEFAULT_YEARS, TERRAIN, BUILDINGS, SPELLS, EVENTS, TAX, ECON, MIL, LIMITS, VICTORIES, VICTORY_ORDER, WIN, ENDLESS_SAFETY, STALEMATE, ALLY, MOTIONS, MOTION_ORDER, RESOLVE, FAITH, ERA_LAWS, ERA_LAW_ORDER } = await import('../engine/constants.js');
 
 // 打上 app 标记：同一进程里角斗场的用量账本据此分栏，不重复记账
 const deps = { chat: (messages, opts = {}) => chat(messages, { ...opts, app: 'city' }), providers };
@@ -84,7 +84,7 @@ function meta() {
     seats: SEATS,
     limits: { minPlayers: MIN_PLAYERS, maxPlayers: MAX_PLAYERS, minYears: MIN_YEARS, maxYears: MAX_YEARS, defaultYears: DEFAULT_YEARS },
     defaults: { temperature: 0.7, maxTokens: 6000 },
-    tables: { TERRAIN, BUILDINGS, SPELLS, EVENTS, TAX, ECON, MIL, LIMITS, VICTORIES, VICTORY_ORDER, WIN, ENDLESS_SAFETY, STALEMATE, ALLY, MOTIONS, MOTION_ORDER, RESOLVE, FAITH },
+    tables: { TERRAIN, BUILDINGS, SPELLS, EVENTS, TAX, ECON, MIL, LIMITS, VICTORIES, VICTORY_ORDER, WIN, ENDLESS_SAFETY, STALEMATE, ALLY, MOTIONS, MOTION_ORDER, RESOLVE, FAITH, ERA_LAWS, ERA_LAW_ORDER },
     home: HOME,
     scenarios: SCENARIOS.map(({ id, name, level, intro, goalText }) => ({ id, name, level, intro, goalText })),
   };

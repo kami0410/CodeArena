@@ -91,7 +91,7 @@ export async function gamePage(view, id) {
 
   const tip = document.getElementById('tip');
   const mapR = renderMap(g.map, { onHover });
-  mapBox.append(mapR.el, banner);
+  mapBox.append(mapR.el, ...(mapR.overlay ? [mapR.overlay] : []), banner);
 
   function onHover(rid, e) {
     if (!rid) { tip.hidden = true; return; }
@@ -135,6 +135,7 @@ export async function gamePage(view, id) {
     return {
       owners: snap.owners, types: snap.types, cities,
       battles: rec?.battles || [],
+      dragonfire: (rec?.chronicle || []).filter((e) => e.kind === 'dragon' && e.burn).map((e) => ({ from: e.from, target: e.target, blocked: !!e.blocked })),
       spells,
       warded: spells.filter((x) => x.spell === 'ward').map((x) => x.target),
       newRegions: prev ? Object.keys(snap.owners).filter((r) => snap.owners[r] && snap.owners[r] !== prev.owners[r]) : [],
@@ -177,6 +178,7 @@ export async function gamePage(view, id) {
       h('div', { class: 'meta' },
         g.state.duel ? h('span', { class: 'chip', title: `决斗裁决：两城交战前各派冠军在试炼场决斗，胜方战力 ×1.3\n${champList()}` }, '决斗裁决') : null,
         g.state.era ? h('span', { class: 'chip gold', title: `群雄纪元：每 4 年（第 3、7、11… 年）举办试炼大会，冠军循环对决，前三名得金币和声望；建工坊冠军升一档\n${champList()}` }, '群雄纪元') : null,
+        g.state.law && g.state.law !== 'none' && T.ERA_LAWS?.[g.state.law] ? h('span', { class: 'chip arcane', title: `纪元法则 · ${T.ERA_LAWS[g.state.law].name}：${T.ERA_LAWS[g.state.law].desc}` }, `法则 · ${T.ERA_LAWS[g.state.law].name}`) : null,
         scn ? h('span', { class: 'chip gold', title: `${scn.intro}\n目标：${scn.goalText}` }, `剧本 · ${scn.name}`) : null,
         g.series ? h('a', { class: 'chip gold', href: `#/s/${g.series.id}`, title: '这局属于一个轮换座位系列赛，点这里看系列榜' }, `系列赛 · 第 ${g.series.round} 轮第 ${g.series.rotation + 1} 局`) : null,
         h('span', { class: 'chip', title: '同一个种子 = 同一张地图、同一副事件牌' }, icon('dice', 'sm'), g.config.seed),
@@ -271,14 +273,28 @@ export async function gamePage(view, id) {
       ? '其余城邦都已覆灭。'
       : `${g.config.years} 年过去，${city(w).name}以 ${margin} 分的优势领先。`);
     // 终局是一道诏书：羊皮纸、墨字、火漆印
-    const RANK = ['首', '次', '三', '四'];
+    const RANK = ['首', '次', '三', '四', '五', '六'];
+    const ep = g.epitaph;
+    const copyChronicle = () => {
+      const lawName = g.state.law && g.state.law !== 'none' && T.ERA_LAWS?.[g.state.law] ? ` · ${T.ERA_LAWS[g.state.law].name}` : '';
+      const lines = [
+        `【灰烬群岛 · 群岛争霸 战报】`,
+        `胜者：${city(w).name}（${who(w)}）${ep?.title ? ` · ${ep.title}` : ''}`,
+        `胜利方式：${victoryName(T, type)} · 第 ${W?.year || g.state.year - 1} 年 · ${wc.score} 分${lawName}`,
+        ...(ep?.summary ? [`史官评传：${ep.summary}${ep.tags?.length ? `（${ep.tags.join(' · ')}）` : ''}`] : []),
+        `名次：${rank.map((cid, i) => `${RANK[i] || i + 1}.${city(cid).name}(${g.state.cities[cid].score})`).join(' / ')}`,
+        `种子：${g.state.seed}`,
+      ];
+      navigator.clipboard?.writeText(lines.join('\n')).then(() => toast('史书战报已复制到剪贴板', 'good'), () => toast('复制失败', 'bad'));
+    };
     finaleBox.append(h('div', { class: `decree k-${type}`, style: `--c:${city(w).color}` },
       h('div', { class: 'decree-crest' }, shield(city(w), 66), h('div', { class: 'laurel' }, icon('renown'))),
       h('div', { class: 'decree-body' },
         h('div', { class: 'eyebrow' }, EYEBROW[type] || EYEBROW.score),
-        h('h2', {}, h('span', { class: 'wname' }, city(w).name), ' 称霸全岛'),
+        h('h2', {}, h('span', { class: 'wname' }, city(w).name), ep?.title ? ` · ${ep.title}` : ' 称霸全岛'),
         h('div', { class: 'ftext' }, rich(sub)),
-        h('div', { class: 'fmeta' }, `${who(w)} 执掌 · ${wc.score} 分 · 第 ${W?.year || g.state.year - 1} 年 · ${victoryName(T, type)}`),
+        ep ? h('div', { class: 'fmeta', style: 'opacity:.92' }, `史官评传：${ep.summary}${ep.tags?.length ? `（${ep.tags.join(' · ')}）` : ''}`) : null,
+        h('div', { class: 'fmeta' }, `${who(w)} 执掌 · ${wc.score} 分 · 第 ${W?.year || g.state.year - 1} 年 · ${victoryName(T, type)}`, h('button', { class: 'btn sm ghost', style: 'margin-left:10px', onclick: copyChronicle }, '复制史书战报')),
         h('div', { class: 'podium' }, rank.map((cid, i) => {
           const c = g.state.cities[cid];
           return h('div', { class: `p${i === 0 ? ' win' : ''}${c.alive ? '' : ' out'}` }, h('span', { class: 'pr' }, RANK[i]), shield(city(cid), 18), h('span', { class: 'pn', style: `color:${city(cid).color}` }, city(cid).name), h('span', { class: 'pw' }, who(cid)), h('b', {}, c.score),
@@ -407,7 +423,7 @@ export async function gamePage(view, id) {
         else st = h('span', { class: 'status' }, '等待');
       }
       const tags = [];
-      if (c.dragon) tags.push(h('span', { class: 'chip gold', title: '已收服巨龙' }, icon('dragon', 'sm'), '龙主'));
+      if (c.dragon) tags.push(h('span', { class: 'chip gold', title: `已收服巨龙${c.dragonkin ? `，麾下龙裔战士 ${c.dragonkin}` : ''}` }, icon('dragon', 'sm'), c.dragonkin ? `龙主·裔${c.dragonkin}` : '龙主'));
       if (c.buildings?.includes('gate')) tags.push(h('span', { class: 'chip arcane', title: `星界之门：飞升进度 ${c.ascension || 0}/${T.WIN.ascension}` }, icon('gate', 'sm'), `${c.ascension || 0}/${T.WIN.ascension}`));
       if (c.seals) tags.push(h('span', { class: 'chip gold', title: `盟主印 ${c.seals}/${T.WIN.seals}` }, icon('council', 'sm'), `${c.seals}/${T.WIN.seals}`));
       if (c.buildings?.includes('hall') || c.renown) tags.push(h('span', { class: 'chip gold', title: c.renown ? `万邦来朝：已连续 ${c.renown} 年满足（要 ${T.WIN.renownYears} 年）` : '朝觐大殿已建成，正在争万邦来朝' }, icon('renown', 'sm'), c.renown ? `${c.renown}/${T.WIN.renownYears}` : '大殿'));
@@ -723,6 +739,8 @@ export async function gamePage(view, id) {
     for (const c of v.claims || []) chip(`殖民 ${regionName(c.region)} · 出价 ${c.bid}`, 'green');
     for (const a of v.attacks || []) chip(`进攻 ${regionName(a.region)} · ${a.troops} 兵`, 'blood');
     for (const sp of v.spells || []) chip(`${T.SPELLS[sp.spell].name}${sp.target ? ` → ${city(sp.target).name}` : ''}`, 'arcane');
+    if (v.dragon) chip(v.dragon.mode === 'home' ? '巨龙守巢' : v.dragon.mode === 'join' ? `巨龙随军 → ${regionName(v.dragon.region)}` : `龙焰焚城 → ${city(v.dragon.target).name}`, 'blood');
+    if (v.dragonkin) chip(`淬炼龙裔 ${v.dragonkin}`, 'gold');
     if (v.crusade) chip(`响应圣战 ${v.crusade} 兵`, 'blood');
     if (v.academy_bid) chip(`学院竞拍 ${v.academy_bid} 金`, 'arcane');
     if (v.festival) chip('举办庆典', 'gold');
@@ -1091,6 +1109,12 @@ export async function gamePage(view, id) {
       if (attacks.length) out.attacks = attacks;
       const spells = d.spells.filter((x) => x.spell).map((x) => (x.target ? { spell: x.spell, target: x.target } : { spell: x.spell }));
       if (spells.length) out.spells = spells;
+      if (ctx.dragon && d.dragon) {
+        const [mode, arg] = String(d.dragon).split(':');
+        out.dragon = mode === 'home' ? 'home' : mode === 'join' ? { join: arg } : mode === 'burn' ? { burn: arg } : undefined;
+        if (!out.dragon) delete out.dragon;
+      }
+      if (ctx.dragon && d.dragonkin) out.dragonkin = d.dragonkin;
       const respond = Object.fromEntries(Object.entries(d.respond).filter(([, v]) => v));
       if (Object.keys(respond).length) out.respond = respond;
       if (d.accept.length) out.accept = d.accept;
@@ -1125,11 +1149,21 @@ export async function gamePage(view, id) {
       for (const [ev, act] of Object.entries(d.respond)) gold += ctx.events.find((x) => x.type === ev)?.responses.find((x) => x.id === act)?.gold || 0;
       for (const x of d.spells) mana += ctx.spells.find((y) => y.id === x.spell)?.mana || 0;
       mana += d.research || 0;
+      if (ctx.dragon && d.dragonkin) { gold += d.dragonkin * ctx.dragon.kinGold; mana += d.dragonkin * ctx.dragon.kinMana; }
       const warn = (a, b) => (a > b ? 'color:#f3a797' : 'color:var(--text-2)');
-      ledgerEl.replaceChildren('本年支出：',
-        h('b', { style: warn(gold, ctx.me.gold) }, `${gold} 金`), ` / 现有 ${ctx.me.gold}　`,
-        h('b', { style: warn(mana, ctx.me.mana) }, `${mana} 法力`), ` / 现有 ${ctx.me.mana}`,
-        '。按律法里的付款顺序扣，钱不够的项不执行；军饷和税收在年末结算（见左侧“明年预测”）。');
+      const remGold = ctx.me.gold - gold, remMana = ctx.me.mana - mana;
+      const newTroops = ctx.me.troops + (d.recruit || 0);
+      const extraTroopFood = Math.ceil(newTroops / T.ECON.troopFoodPer) - Math.ceil(ctx.me.troops / T.ECON.troopFoodPer);
+      const extraUpkeep = Math.ceil(newTroops / T.ECON.upkeepPer) - Math.ceil(ctx.me.troops / T.ECON.upkeepPer);
+      const taxStab = (T.TAX[d.tax]?.stab || 0) + (d.festival ? 10 : 0);
+      const estStab = Math.max(0, Math.min(100, ctx.me.stability + taxStab));
+      ledgerEl.replaceChildren(
+        '沙盘推演 · 本年支出：',
+        h('b', { style: warn(gold, ctx.me.gold) }, `${gold} 金`), `（余 ${remGold}）　`,
+        h('b', { style: warn(mana, ctx.me.mana) }, `${mana} 法力`), `（余 ${remMana}）　`,
+        '税后民心约 ', h('b', { style: estStab < 40 ? 'color:#ff7b7b' : 'color:var(--gold,#d4af37)' }, `${estStab}`),
+        extraTroopFood > 0 || extraUpkeep > 0 ? `　扩军新增消耗：+${extraTroopFood} 粮 / +${extraUpkeep} 军饷` : '',
+        '。');
     }
 
     function draw() {
@@ -1237,7 +1271,7 @@ export async function gamePage(view, id) {
 
       // 进攻
       const attacks = d.attacks.map((a, i) => h('div', { class: 'line' },
-        selectEl([{ value: '', label: '选进攻目标' }, ...ctx.attackable.map(regOpt)], a.region, (v) => { a.region = v; changed(); }),
+        selectEl([{ value: '', label: '选进攻目标' }, ...ctx.attackable.map(regOpt)], a.region, (v) => { a.region = v; if (ctx.dragon) redraw(); else changed(); }),
         numEl(a.troops, (v) => { a.troops = v; changed(); }, { w: 70 }), '兵',
         rmBtn(() => { d.attacks.splice(i, 1); redraw(); })));
       if (d.attacks.length < T.MIL.maxAttacks && ctx.attackable.length) attacks.push(addBtn('派一支部队', () => { d.attacks.push({ region: '', troops: Math.max(1, Math.floor(ctx.me.troops / 2)) }); redraw(); }));
@@ -1257,6 +1291,19 @@ export async function gamePage(view, id) {
       if (d.spells.length < 2 && ctx.spells.length) spells.push(addBtn('施一个法术', () => { d.spells.push({ spell: '' }); redraw(); }));
       const spellHints = d.spells.filter((x) => x.spell).map((x) => h('div', { class: 'hint' }, `${T.SPELLS[x.spell].name}：${T.SPELLS[x.spell].desc}`));
       form.append(frow('法术', ...(spells.length ? spells : [h('div', { class: 'hint', style: 'padding-top:8px' }, '还没学会任何法术。')]), ...spellHints));
+
+      // 巨龙
+      if (ctx.dragon) {
+        const D = ctx.dragon;
+        const atkOpts = d.attacks.filter((a) => a.region).map((a) => ({ value: `join:${a.region}`, label: `随军出征 → ${regionName(a.region)}（这一路战力 +${D.join}）` }));
+        const burnOpts = others.map((c) => ({ value: `burn:${c.id}`, label: `龙焰焚城 → ${c.name}` }));
+        if (d.dragon && !['', 'home'].includes(d.dragon) && ![...atkOpts, ...burnOpts].some((o) => o.value === d.dragon)) d.dragon = '';
+        form.append(frow('巨龙',
+          h('div', { class: 'line' }, selectEl([{ value: '', label: '自动（有进攻就随最大一路，没有就守巢）' }, { value: 'home', label: `守巢（本城守军 ×${D.homeDef}，龙袭绕道）` }, ...atkOpts, ...burnOpts], d.dragon || '', (v) => { d.dragon = v; changed(); })),
+          h('div', { class: 'line' }, '淬炼龙裔战士', numEl(d.dragonkin || 0, (v) => { d.dragonkin = v; changed(); }, { w: 60 }),
+            h('span', { class: 'hint' }, `个（今年最多 ${D.kinMax}，每个 ${D.kinGold} 金 + ${D.kinMana} 法力；现有 ${D.kin} 个，攻守都顶 2 个兵）`)),
+          h('div', { class: 'hint' }, '焚城：烧掉目标三成留守兵力和粮、金，算敌对行为（有和约算背约）。对方巨龙在家会把你的龙挡回去。')));
+      }
 
       // 事件
       if (ctx.events.length) {
@@ -1318,10 +1365,16 @@ export async function gamePage(view, id) {
     const hint = ht.phase === 'diplomacy'
       ? '先外交：写信、提交易或条约。所有城主同时写，写完一起送达。左边是你这一年的报告，和 AI 收到的一字不差。'
       : '再决策：读完来信和提议，下今年的指令。所有城主的指令同时结算。';
+    const adv = g.advice?.length ? h('div', { style: 'margin:0 18px 12px;padding:10px 14px;border-radius:8px;background:rgba(212,175,55,0.08);border:1px solid rgba(212,175,55,0.28)' },
+      h('div', { style: 'font-weight:700;font-size:13px;margin-bottom:6px;color:var(--gold,#d4af37)' }, '首席参谋 · 本年建言'),
+      ...g.advice.map((a) => h('div', { style: `font-size:12.5px;line-height:1.55;margin:2px 0;color:${a.level === 'danger' ? '#ff7b7b' : a.level === 'warn' ? '#f5b95d' : a.level === 'win' ? '#6ee7a8' : 'inherit'}` },
+        `${a.level === 'danger' ? '⚠ ' : a.level === 'warn' ? '▲ ' : a.level === 'win' ? '★ ' : '• '}${a.text}`)),
+    ) : null;
     throneForm.replaceChildren(h('div', { class: 'panel throne', style: 'margin-bottom:18px' },
       h('div', { class: 'hd' }, shield(me, 36),
         h('div', {}, h('div', { class: 'h2' }, `${me.name} · 第 ${ht.year} 年 · ${ht.phase === 'diplomacy' ? '外交' : '决策'}`), h('div', { class: 'hint', style: 'margin-top:3px' }, hint)),
         h('span', { class: 'spacer' }), h('span', { class: 'badge wait' }, h('span', { class: 'dot' }), '等你下令')),
+      adv,
       h('div', { class: 'bd' }, reportEl, form)));
     draw();
     check();

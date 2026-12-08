@@ -64,6 +64,8 @@ function chaos(seedTag) {
         lobby: R.pick([0, R.int(0, 5)]),
         preach: others.filter(() => R.next() < 0.3),
         purge: R.next() < 0.1,
+        dragonkin: R.pick([0, R.int(0, 15), junk()]),
+        dragon: R.pick([null, 'home', { burn: R.pick([...others, junk()]) }, { join: R.pick(regs) }, junk()]),
         memo: R.next() < 0.1 ? 'x'.repeat(5000) : 'm',
       };
       return R.next() < 0.03 ? junk() : o;
@@ -101,10 +103,23 @@ function checkState(s, ctx, info) {
       inv(!s.treaties.some((t) => t.a === id || t.b === id), '出局城邦没有条约', { ...ctx, id });
     }
     inv(new Set(c.buildings).size === c.buildings.length, '建筑不重复', { ...ctx, id });
+    const kin = c.dragonkin || 0;
+    inv(Number.isInteger(kin) && kin >= 0 && kin <= c.troops, '龙裔战士为非负整数且不超过总兵力', { ...ctx, id, kin, troops: c.troops });
+    if (!c.alive) inv(kin === 0 && !c.dragon, '出局城邦没有龙裔也没有巨龙', { ...ctx, id });
   }
+  const dragonLords = s.ids.filter((id) => s.cities[id].dragon);
+  inv(dragonLords.length <= 1, '至多一座城邦拥龙', { ...ctx, dragonLords });
+  if (s.dragon) {
+    const modes = (s.dragon.alive ? 1 : 0) + (s.dragon.boundBy ? 1 : 0) + (s.dragon.slainBy ? 1 : 0);
+    inv(modes <= 1, '巨龙状态互斥（野生/被契约/被斩杀）', { ...ctx, dragon: s.dragon });
+    inv((s.dragon.boundBy || null) === (dragonLords[0] || null), 'dragon.boundBy 与城邦拥龙标记一致', { ...ctx, boundBy: s.dragon.boundBy, dragonLords });
+  }
+  for (const e of s.edicts || []) inv(e.from <= e.until, '议案生效期合法（from <= until）', { ...ctx, edict: e });
   for (const r of Object.values(s.regions)) {
     inv(r.owner === null || (s.cities[r.owner] && s.cities[r.owner].alive), '地块归属为空或存活城邦', { ...ctx, region: r.id, owner: r.owner });
     if (r.type === 'capital' && r.owner !== r.home) inv(!s.cities[r.home]?.alive, '首都易主则原主已出局', { ...ctx, region: r.id });
+    inv(!r.adj.includes(r.id), '地块邻接无自环', { ...ctx, region: r.id });
+    for (const a of r.adj) inv(s.regions[a]?.adj.includes(r.id), '地块邻接对称', { ...ctx, a: r.id, b: a });
   }
   const seen = new Set();
   const allies = {};

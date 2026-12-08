@@ -191,11 +191,13 @@ function resolveBot(modeId, ref) {
 const demoCache = new Map();
 async function demoReplay(modeId) {
   if (demoCache.has(modeId)) return demoCache.get(modeId);
-  const file = path.join(DATA, `demo-${modeId}.json`);
+  const apex = roster.hasBuiltin(modeId, 'nn') && roster.hasBuiltin(modeId, 'opus');
+  const file = path.join(DATA, `demo-${apex ? 'apex-' : ''}${modeId}.json`);
   if (fs.existsSync(file)) { const t = fs.readFileSync(file, 'utf8'); demoCache.set(modeId, t); return t; }
-  const a = builtinBot(modeId, 'veteran');
-  const b = { ...builtinBot(modeId, 'veteran'), name: '老兵二号', color: '#7fe3ff' };
-  const r = await runMatch({ modeId, bots: [{ ...a, color: '#ff4d6d', name: '老兵一号' }, b], seed: 7, record: true });
+  const bots = apex
+    ? [{ ...builtinBot(modeId, 'nn'), color: '#00e5c7', name: '神经网络' }, { ...builtinBot(modeId, 'opus'), color: '#ff8a3d', name: 'Opus 5.5' }]
+    : [{ ...builtinBot(modeId, 'veteran'), color: '#ff4d6d', name: '老兵一号' }, { ...builtinBot(modeId, 'veteran'), name: '老兵二号', color: '#7fe3ff' }];
+  const r = await runMatch({ modeId, bots, seed: 7, record: true });
   const t = JSON.stringify(r.replay);
   fs.writeFileSync(file, t);
   demoCache.set(modeId, t);

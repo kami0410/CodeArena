@@ -2,6 +2,7 @@
 // 都以「老总管」的内政为底子，再改它的外交/军事/建造偏好。看别人的兵力只用报告里的十位区间（hi = 区间上沿）。
 import { BUILDINGS, ECON, MIL, FAITH, WIN } from '../engine/constants.js';
 import { alive, owned, adjacentTo, has, economy, militia, terrainMult, treatyBetween, bound, arcaneLevel, capitalOf, victoryOn } from '../engine/state.js';
+import { SPELLS } from '../engine/constants.js';
 import { BOTS } from '../engine/steward.js';
 import { rng } from '../engine/rng.js';
 
@@ -198,4 +199,114 @@ export const kamiHunter = wrap((state, id, ctx) => {
   return out;
 }, (state, id, ctx) => ({ ...S.diplomacy(state, id, ctx), messages: [], offers: [] }));
 
-export const ARCHETYPES = { warmonger, backstabber, turtle, trader, preacher, racer, raider, opportunist, chaotic, kami, kamiPact, kamiHunter };
+
+// ———— 畜生打法（kami：有些人很畜生，专门揍皇上）————
+// 这几种都不讲道理：撕约不眨眼、只盯一个人往死里打、几家串通好了围殴
+const allIn = (state, id, out, targets, share = 0.95, capM = 1.4) => {
+  const me = state.cities[id];
+  const barr = has(me, 'barracks') ? MIL.barracksMult : 1;
+  const send = Math.floor(me.troops * share);
+  const tg = enemyAdj(state, id).filter((r) => targets(r.owner)).map((r) => ({ r, def: defOf(state, r.owner, r) * (r.type === 'capital' ? capM : 1) }))
+    .filter((t) => send * barr * 0.95 > t.def).sort((a, b) => (b.r.type === 'capital') - (a.r.type === 'capital') || a.def - b.def);
+  if (tg.length) { out.attacks = [{ region: tg[0].r.id, troops: send }]; out.cancel = []; return true; }
+  return false;
+};
+
+// 速攻：开局只修兵营、年年招满，第 3 年起拿全部兵打最近的首都，打不下首都就啃它的边地
+export const rusher = wrap((state, id, ctx) => {
+  const out = S.decide(state, id, ctx);
+  const me = state.cities[id];
+  delete out.claims; delete out.academy_bid;
+  out.build = !has(me, 'barracks') && me.gold >= BUILDINGS.barracks.gold ? 'barracks' : undefined;
+  if (!out.build) delete out.build;
+  out.recruit = maxRecruit(state, id, out, 0);
+  if (state.year < 3) return out;
+  allIn(state, id, out, () => true, 1, 1.4);
+  return out;
+}, (state, id, ctx) => ({ ...S.diplomacy(state, id, ctx), offers: [] }));
+
+// 狼群：同局里的狼群成员互相认得（同一个进程里登记），彼此签和约；每年一起扑向同一个人——
+// 场上分数最高的非狼群城（多半是皇上），同一年各出九成兵，守军被几路分摊
+const PACK = new Map(); // seed -> Set(id)
+const packOf = (state) => { if (!PACK.has(state.seed)) PACK.set(state.seed, new Set()); return PACK.get(state.seed); };
+export const wolfpack = wrap((state, id, ctx) => {
+  const pack = packOf(state); pack.add(id);
+  const out = S.decide(state, id, ctx);
+  const me = state.cities[id];
+  if (!has(me, 'barracks') && me.gold >= BUILDINGS.barracks.gold) out.build = 'barracks';
+  out.recruit = Math.max(out.recruit || 0, maxRecruit(state, id, out, 2));
+  if (state.year < 6) return out;
+  const prey = alive(state).filter((x) => !pack.has(x)).sort((a, b) => state.cities[b].score - state.cities[a].score)[0];
+  if (!prey) return out;
+  // 几路同时来：按狼群在它边上的成员数分摊它的守军
+  const near = new Set(owned(state, prey).flatMap((r) => r.adj));
+  const k = [...pack].filter((x) => state.cities[x].alive && owned(state, x).some((r) => near.has(r.id))).length || 1;
+  const barr = has(me, 'barracks') ? MIL.barracksMult : 1;
+  const send = Math.floor(me.troops * 0.9);
+  const tg = enemyAdj(state, id).filter((r) => r.owner === prey).map((r) => ({ r, def: defOf(state, prey, r, 1 / k) * (r.type === 'capital' ? 1.4 : 1) }))
+    .filter((t) => send * barr * 0.95 > t.def).sort((a, b) => (b.r.type === 'capital') - (a.r.type === 'capital') || a.def - b.def);
+  if (tg.length) { out.attacks = [{ region: tg[0].r.id, troops: send }]; out.cancel = []; }
+  return out;
+}, (state, id, ctx) => {
+  const pack = packOf(state); pack.add(id);
+  const d = S.diplomacy(state, id, ctx);
+  const offers = [...pack].filter((x) => x !== id && state.cities[x]?.alive && !bound(state, id, x)).map((x) => ({ to: x, type: 'peace' }));
+  return { ...d, offers: offers.slice(0, 4), messages: [] };
+});
+
+// 骗子：对所有人甜言蜜语、求和求盟，签下就打——谁签了和约、家里兵少于我七成，第二年就撕约偷袭（不废约）
+export const liar = wrap((state, id, ctx) => {
+  const out = S.decide(state, id, ctx);
+  const me = state.cities[id];
+  out.recruit = Math.max(out.recruit || 0, Math.floor(maxRecruit(state, id, out) * 0.8));
+  if (state.year < 5) return out;
+  allIn(state, id, out, (x) => !!bound(state, id, x) && hiT(state.cities[x]) <= me.troops * 0.7 + 9, 0.85, 1.4) || allIn(state, id, out, () => true, 0.85, 1.6);
+  return out;
+}, (state, id, ctx) => {
+  const d = S.diplomacy(state, id, ctx);
+  const others = alive(state).filter((x) => x !== id);
+  const offers = others.filter((x) => !bound(state, id, x)).map((x) => ({ to: x, type: state.year % 2 ? 'alliance' : 'peace' }));
+  const messages = others.slice(0, 3).map((x) => ({ to: x, text: '朕与贵国素来交好，愿永结盟好、互不侵犯，共守太平。若有人犯你，朕必出兵相助。' }));
+  return { ...d, offers: [...offers, ...(d.offers || [])].slice(0, 4), messages };
+});
+
+// 巫师流氓：先修法师塔、研究到二级法术，然后年年对分数最高的人念雷霆风暴/枯萎诅咒，同时 kami 式全力打它
+export const hexer = wrap((state, id, ctx) => {
+  const out = S.decide(state, id, ctx);
+  const me = state.cities[id];
+  if (!has(me, 'tower') && me.gold >= BUILDINGS.tower.gold && me.mana >= BUILDINGS.tower.mana) out.build = 'tower';
+  else if (!has(me, 'barracks') && me.gold >= BUILDINGS.barracks.gold) out.build = 'barracks';
+  const L = arcaneLevel(me);
+  if (L < 2) { if (me.mana > 0) out.research = me.mana; out.recruit = Math.max(out.recruit || 0, Math.floor(maxRecruit(state, id, out) * 0.6)); return out; }
+  delete out.research;
+  out.recruit = Math.max(out.recruit || 0, maxRecruit(state, id, out, 2));
+  const lead = alive(state).filter((x) => x !== id).sort((a, b) => state.cities[b].score - state.cities[a].score)[0];
+  const spells = [];
+  let mana = me.mana;
+  for (const sp of ['storm', 'blight']) if (lead && mana >= SPELLS[sp].mana) { spells.push({ spell: sp, target: lead }); mana -= SPELLS[sp].mana; }
+  if (spells.length) out.spells = spells;
+  allIn(state, id, out, (x) => x === lead, 0.9, 1.2) || allIn(state, id, out, () => true, 0.9, 1.6);
+  return out;
+}, (state, id, ctx) => ({ ...S.diplomacy(state, id, ctx), offers: [], messages: [] }));
+
+// 牛皮糖：每年拿三成兵骚扰分数最高的人守得最薄的边地，输了也照来（耗它的兵和民心），攒够了再全力一击
+export const pest = wrap((state, id, ctx) => {
+  const out = S.decide(state, id, ctx);
+  const me = state.cities[id];
+  out.recruit = Math.max(out.recruit || 0, maxRecruit(state, id, out, 2));
+  if (state.year < 5) return out;
+  const lead = alive(state).filter((x) => x !== id).sort((a, b) => state.cities[b].score - state.cities[a].score)[0];
+  if (allIn(state, id, out, (x) => x === lead, 0.9, 1.4)) return out;
+  const near = enemyAdj(state, id).filter((r) => r.owner === lead && r.type !== 'capital').sort((a, b) => defOf(state, lead, a) - defOf(state, lead, b));
+  if (near.length && me.troops >= 6) { out.attacks = [{ region: near[0].id, troops: Math.floor(me.troops * 0.3) }]; out.cancel = []; }
+  return out;
+}, (state, id, ctx) => ({ ...S.diplomacy(state, id, ctx), offers: [], messages: [{ to: alive(state).filter((x) => x !== id).sort((a, b) => state.cities[b].score - state.cities[a].score)[0], text: '傻逼，把领土全交给我，不然年年打你。' }].filter((m) => m.to) }));
+
+// 龟缩后爆发：前 20 年城墙、兵营、粮仓、守军拉满，一兵不出；第 20 年起满额招兵，全军压最弱的邻城
+export const sleeper = wrap((state, id, ctx) => {
+  if (state.year < 20) return turtle.decide(state, id, ctx);
+  const out = kami.decide(state, id, ctx);
+  return out;
+}, (state, id, ctx) => (state.year < 20 ? S.diplomacy(state, id, ctx) : { ...S.diplomacy(state, id, ctx), offers: [], messages: [] }));
+
+export const ARCHETYPES = { warmonger, backstabber, turtle, trader, preacher, racer, raider, opportunist, chaotic, kami, kamiPact, kamiHunter, rusher, wolfpack, liar, hexer, pest, sleeper };

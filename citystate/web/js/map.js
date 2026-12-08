@@ -206,7 +206,16 @@ export function renderMap(map, opts = {}) {
   sheet.append(s('rect', { x: -R, y: -R, width: 2 * R, height: 2 * R, fill: `url(#${k}-vig)`, 'pointer-events': 'none' }));
   sheet.append(gBorder);
   sheet.append(s('path', { class: 'coast', d: coastD }));
-  sheet.append(gGlyph, gIcons, gLabels, gOver);
+  sheet.append(gGlyph, gIcons, gLabels);
+  // 会动的东西（进攻箭头、战火、法术、航线和船）放在单独一张透明 SVG 里叠在上面。
+  // 以前它们和整张地图在同一个 SVG 里：每一帧动画都让浏览器重画整张地图（几百个地块、正片叠底的疆域色带），
+  // 高刷屏上显卡来不及，地图会整块消失/只剩一半，就是中档以上的闪屏。分开后底图画一次就不动了。
+  let overlay = null;
+  if (mini) sheet.append(gOver);
+  else {
+    overlay = s('svg', { class: 'map map-ov', viewBox: `${-R} ${-R} ${2 * R} ${2 * R}`, 'aria-hidden': 'true' });
+    overlay.append(s('g', { 'clip-path': `url(#${k}-sheet)` }, gOver));
+  }
   if (mini) {
     svg.append(s('circle', { class: 'frame-line', r: R - 0.012, 'stroke-width': 0.008 }));
     svg.append(s('circle', { class: 'frame-check', r: R - 0.024, 'stroke-width': 0.012, 'stroke-dasharray': `${(Math.PI * 2 * (R - 0.024)) / 96}` }));
@@ -307,7 +316,7 @@ export function renderMap(map, opts = {}) {
       const p = els[r.id];
       if (city) {
         p.setAttribute('fill', city.color);
-        p.setAttribute('fill-opacity', city.alive === false ? '0.14' : '0.4');
+        p.setAttribute('fill-opacity', city.alive === false ? '0.18' : '0.52');
       } else if (type === 'lair' || type === 'dragon') {
         p.setAttribute('fill', `url(#${k}-hatch)`);
         p.setAttribute('fill-opacity', '1');
@@ -421,6 +430,10 @@ export function renderMap(map, opts = {}) {
         for (let i = 0; i < 5; i++) fire.append(s('circle', { class: 'ember', r: 0.006, cx: (i - 2) * 0.01, style: `--i:${i}` }));
         gOver.insertBefore(fire, gOver.firstChild);
       }
+      // 巨龙随军：箭头中点旁挂一枚龙徽
+      if (b.dragon) gOver.append(s('g', { class: 'spellmark', transform: `translate(${f4(qx + w + 0.03)} ${f4(qy - w - 0.01)})` },
+        s('circle', { r: 0.029, fill: '#c2401f', stroke: '#f3e6c4', 'stroke-width': 0.005 }),
+        s('use', { href: '#i-dragon', x: -0.019, y: -0.019, width: 0.038, height: 0.038, class: 'ico', style: 'stroke:#fff;stroke-width:2' })));
       if (b.captured || (b.monster && b.win)) {
         gOver.append(s('g', { class: 'flag-pop', transform: `translate(${f4(x2 + 0.052)} ${f4(y2 - 0.07)})` },
           s('circle', { r: 0.028, fill: '#f5e3b0', stroke: city.color, 'stroke-width': 0.006 }),
@@ -429,6 +442,25 @@ export function renderMap(map, opts = {}) {
         gOver.append(s('g', { transform: `translate(${f4(ex)} ${f4(ey)})` },
           s('path', { d: 'M-0.018 -0.018 L0.018 0.018 M0.018 -0.018 L-0.018 0.018', stroke: '#f3e6c4', 'stroke-width': 0.016, 'stroke-linecap': 'round' }),
           s('path', { d: 'M-0.018 -0.018 L0.018 0.018 M0.018 -0.018 L-0.018 0.018', stroke: '#8c2a1c', 'stroke-width': 0.008, 'stroke-linecap': 'round' })));
+      }
+    }
+    // 龙焰焚城：从龙主首都飞向目标首都的火线，目标城头起火
+    for (const df of frame.dragonfire || []) {
+      const A = capitalOf(df.from), B = capitalOf(df.target);
+      if (!A || !B) continue;
+      const mx = (A[0] + B[0]) / 2 * 0.6, my = (A[1] + B[1]) / 2 * 0.6 - 0.12;
+      const d = `M${f4(A[0])},${f4(A[1] - 0.04)} Q${f4(mx)},${f4(my)} ${f4(B[0])},${f4(B[1] - 0.04)}`;
+      gOver.append(s('path', { class: 'arrow-halo', d }));
+      gOver.append(s('path', { d, fill: 'none', stroke: df.blocked ? '#9a8f80' : '#e0622a', 'stroke-width': 0.012, 'stroke-dasharray': '0.03 0.018', 'stroke-linecap': 'round' }));
+      const qx = 0.25 * A[0] + 0.5 * mx + 0.25 * B[0], qy = 0.25 * (A[1] - 0.04) + 0.5 * my + 0.25 * (B[1] - 0.04);
+      gOver.append(s('g', { class: 'spellmark', transform: `translate(${f4(qx)} ${f4(qy)})` },
+        s('circle', { r: 0.034, fill: df.blocked ? '#6f6760' : '#c2401f', stroke: '#f3e6c4', 'stroke-width': 0.006 }),
+        s('use', { href: '#i-dragon', x: -0.023, y: -0.023, width: 0.046, height: 0.046, class: 'ico', style: 'stroke:#fff;stroke-width:2' })));
+      if (!mini && !df.blocked) {
+        const fire = s('g', { class: 'warfire won', transform: `translate(${f4(B[0])} ${f4(B[1] - 0.02)})` });
+        for (let i = 0; i < 3; i++) fire.append(s('circle', { class: 'smoke', r: 0.035 + i * 0.012, cx: (i - 1) * 0.02, style: `--i:${i}` }));
+        for (let i = 0; i < 6; i++) fire.append(s('circle', { class: 'ember', r: 0.007, cx: (i - 2.5) * 0.012, style: `--i:${i}` }));
+        gOver.insertBefore(fire, gOver.firstChild);
       }
     }
     // 法术标记
@@ -445,7 +477,7 @@ export function renderMap(map, opts = {}) {
     }
   }
 
-  return { el: svg, update, regions: byId };
+  return { el: svg, overlay, update, regions: byId };
 }
 
 // —— 海上的装饰：海名、罗盘、帆船、海蛇、浪花 ——

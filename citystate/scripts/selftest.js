@@ -237,7 +237,7 @@ const orders = (state, raw) => Object.fromEntries(Object.entries(raw).map(([id, 
     let pv = null, rejects = 0;
     while (!s.over) {
       const r = playYear(s, ag, pv);
-      for (const id of s.ids) if (seatList[s.ids.indexOf(id)] === 'emperor') rejects += r.rejects[id].length;
+      for (const id of s.ids) if (seatList[s.ids.indexOf(id)] === 'emperor') rejects += (r.rejects[id] || []).length;
       s = r.state; pv = r.record;
     }
     const w = s.winner;
@@ -440,7 +440,7 @@ const orders = (state, raw) => Object.fromEntries(Object.entries(raw).map(([id, 
 
 // —— 剧本关 ——
 {
-  ok(SCENARIOS.length === 5 && new Set(SCENARIOS.map((x) => x.id)).size === 5, '剧本：5 个且 id 不重复');
+  ok(SCENARIOS.length === 8 && new Set(SCENARIOS.map((x) => x.id)).size === 8, '剧本：8 个且 id 不重复');
   for (const sc of SCENARIOS) {
     ok(sc.bots.length === sc.players - 1 && sc.bots.every((b) => BOTS[b]), `剧本 ${sc.id}：机器人席位齐全`);
     let { state } = createState({ seed: sc.seed, years: sc.endless ? null : sc.years, endless: !!sc.endless, players: sc.players, victories: sc.victories });
@@ -453,6 +453,60 @@ const orders = (state, raw) => Object.fromEntries(Object.entries(raw).map(([id, 
   ok(!scenarioMet(scenarioById('pincer'), { place: 1, alive: false, won: false, winnerType: 'score', feats: {} }), '剧本：两王夹击首都陷落不算');
   ok(!scenarioMet(scenarioById('dragonbane'), { place: 0, alive: true, won: true, winnerType: 'score', feats: { dragon: 0 } }), '剧本：屠龙令没屠龙不算');
   ok(scenarioMet(scenarioById('council'), { place: 0, alive: true, won: true, winnerType: 'council', feats: {} }), '剧本：盟主之路会盟获胜算');
+}
+
+// —— 巨龙：随军、焚城、守巢、龙裔战士、城破易主 ——
+{
+  const fresh = () => {
+    const { state } = createState({ seed: 'dragon-self', years: 12, players: 4 });
+    const A = state.cities.A;
+    A.dragon = true; A.troops = 30; A.gold = 200; A.mana = 50;
+    state.dragon = { alive: false, boundBy: 'A', slainBy: null };
+    return state;
+  };
+  const go = (state, raw) => {
+    const decisions = {};
+    for (const [id, r] of Object.entries(raw)) {
+      const v = validateDecision(state, id, r);
+      ok(!v.rejects.length, `巨龙：${id} 的指令合法`, v.rejects.join('；'));
+      decisions[id] = v.value;
+    }
+    return resolveYear(state, { decisions });
+  };
+  // 焚城
+  let s0 = fresh();
+  s0.cities.B.troops = 20;
+  let r = go(s0, { A: { dragon: { burn: 'B' } } });
+  ok(r.state.cities.B.troops < 20, '巨龙：焚城烧掉目标的兵', `${r.state.cities.B.troops}`);
+  ok(r.record.chronicle.some((e) => e.kind === 'dragon' && e.burn && !e.blocked), '巨龙：焚城写进编年史');
+  ok(validateDecision(s0, 'B', { dragon: 'home' }).rejects.length === 1, '巨龙：没龙的城不能驱龙');
+  // 对方巨龙守巢挡住焚城
+  s0 = fresh();
+  s0.cities.B.dragon = true; s0.cities.B.troops = 20;
+  r = go(s0, { A: { dragon: { burn: 'B' } }, B: { dragon: 'home' } });
+  ok(r.state.cities.B.troops === 20 && r.record.chronicle.some((e) => e.burn && e.blocked), '巨龙：对方巨龙在家就挡回焚城');
+  // 随军：同一路进攻，带龙的战力比不带龙高出 join
+  const adjB = adjacentTo(s0, 'A').find((x) => !s0.regions[x].owner && s0.regions[x].type !== 'dragon');
+  const withB = () => { const st = fresh(); st.regions[adjB].owner = 'B'; return st; };
+  if (adjB) {
+    const p1 = go(withB(), { A: { attacks: [{ region: adjB, troops: 10 }], dragon: { join: adjB } } }).record.battles.find((b) => b.attacker === 'A');
+    const p2 = go(withB(), { A: { attacks: [{ region: adjB, troops: 10 }], dragon: 'home' } }).record.battles.find((b) => b.attacker === 'A');
+    ok(p1 && p2 && p1.dragon && !p2.dragon && Math.abs(p1.atk - p2.atk - 30) < 0.2, '巨龙：随军那一路战力 +30', `${p1?.atk} vs ${p2?.atk}`);
+  } else ok(false, '巨龙：找不到相邻的敌方地块做测试');
+  // 龙裔战士
+  s0 = fresh();
+  r = go(s0, { A: { dragonkin: 5 } });
+  ok(r.state.cities.A.dragonkin === 5 && r.state.cities.A.gold < 200, '巨龙：淬炼出龙裔战士并扣钱');
+  ok(validateDecision(s0, 'A', { dragonkin: 9 }).value.dragonkin === 5, '巨龙：每年最多淬炼 5 个');
+  // 城破易主
+  s0 = fresh();
+  const capA = Object.values(s0.regions).find((x) => x.type === 'capital' && x.owner === 'A');
+  const foe = Object.keys(s0.cities).find((x) => x !== 'A' && adjacentTo(s0, x).includes(capA.id));
+  if (foe) {
+    s0.cities.A.troops = 0; s0.cities[foe].troops = 200;
+    r = go(s0, { [foe]: { attacks: [{ region: capA.id, troops: 120 }] } });
+    ok(!r.state.cities.A.alive && r.state.cities[foe].dragon, '巨龙：龙主城破，巨龙认攻破者为主');
+  }
 }
 
 console.log(`${fail ? '✗' : '✓'} 自检 ${pass} 项通过${fail ? `，${fail} 项失败` : ''}`);

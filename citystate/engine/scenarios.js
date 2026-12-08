@@ -67,6 +67,56 @@ export const SCENARIOS = [
       state.cities.C.buildings.push('tower');
     },
   },
+  {
+    id: 'dragon_lord', name: '龙焰纪元', level: 3, seed: 'dragonlord-4',
+    intro: '你已与灰烬巨龙缔结血契，麾下还有十名浴火淬炼的龙裔战士。但全岛诸王因恐惧而敌视你——三位皇上都在磨刀霍霍，只要破了你的首都，巨龙就会易主。',
+    goalText: '16 年期满时保住巨龙并排名第一（或提前成就霸业）',
+    players: 4, years: 16, victories: ['conquest', 'arcane', 'renown', 'council', 'faith', 'trade'],
+    bots: ['emperor', 'emperor', 'emperor'],
+    goal: { place: 0, dragon: true },
+    setup(state) {
+      const a = state.cities.A;
+      state.dragon = { alive: false, boundBy: 'A', slainBy: null };
+      for (const r of Object.values(state.regions)) if (r.type === 'dragon') { r.type = 'dragonfell'; r.owner = 'A'; r.acquired = 0; }
+      Object.assign(a, { dragon: true, troops: 20, dragonkin: 10, prestige: 5, gold: 45 });
+      for (const id of ['B', 'C', 'D']) Object.assign(state.cities[id], { troops: 18, gold: 55 });
+    },
+  },
+  {
+    id: 'silk_sea', name: '万商之海', level: 4, seed: 'silksea-8',
+    intro: '群岛步入黄金航运时代，此局不兴刀兵霸业，只凭财富与商路定鼎天下。你建好了海港，与三城通商；但对岸的皇上也在大修商港，准备用制裁和金银把你挤出航道。',
+    goalText: '18 年内以「商路垄断」获胜（建万商港、通商遍岛、国库达标）',
+    players: 5, years: 18, victories: ['trade', 'renown'],
+    bots: ['steward', 'emperor', 'steward', 'rookie'],
+    goal: { place: 0, win: 'trade' },
+    setup(state) {
+      const a = state.cities.A;
+      a.buildings.push('harbor', 'market');
+      Object.assign(a, { gold: 140 });
+      state.cities.C.buildings.push('harbor', 'market');
+      Object.assign(state.cities.C, { gold: 140 });
+      state.treaties.push(
+        { type: 'pact', a: 'A', b: 'B', since: 0 },
+        { type: 'pact', a: 'A', b: 'D', since: 0 },
+        { type: 'pact', a: 'A', b: 'E', since: 0 },
+      );
+    },
+  },
+  {
+    id: 'ashen_prophecy', name: '灰烬圣约', level: 5, seed: 'prophecy-9',
+    intro: '刀剑只能征服城墙，教义却能征服人心。你已建成大圣堂，却面对一位穷兵黩武的皇上与两座摇摆的城邦。在无尽岁月里，让你的圣约传遍全岛——或者在铁蹄下化为灰烬。',
+    goalText: '以「教义归一」获胜（无尽模式，让所有存活城邦改信你的教义）',
+    players: 4, endless: true, victories: ['faith', 'conquest'],
+    bots: ['emperor', 'steward', 'steward'],
+    goal: { place: 0, win: 'faith' },
+    setup(state) {
+      const a = state.cities.A;
+      a.buildings.push('cathedral', 'sanctum');
+      Object.assign(a, { gold: 80, prestige: 15, stability: 78 });
+      state.cities.B.buildings.push('barracks');
+      Object.assign(state.cities.B, { troops: 24, gold: 60 });
+    },
+  },
 ];
 
 export const scenarioById = (id) => SCENARIOS.find((s) => s.id === id) || null;

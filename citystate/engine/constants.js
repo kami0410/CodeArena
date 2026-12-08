@@ -114,11 +114,19 @@ export const SPELLS = {
   dispel: { name: '破法咒', level: 2, mana: 8, target: 'city', hostile: true, desc: `扰乱目标的飞升仪式：目标的飞升进度 −${WIN.dispel}（最低到 0）` },
   gild: { name: '点金术', level: 2, mana: 9, target: 'self', desc: '炼金师把法力化成黄金：本城立刻得到 14 金（在今年的开销之后到账）' },
   quake: { name: '地裂术', level: 3, mana: 12, target: 'city', hostile: true, desc: '撼动目标的城基：今年目标首都的守城乘数降为 1（城墙失效），民心 −3' },
-  bind: { name: '驭龙契约', level: 3, mana: 20, target: 'self', desc: '你的领地与龙巢相邻且龙还活着时可用：收服巨龙，龙巢变成你的龙骸高地，声望 +20；此后你的每次进攻战力 +20，本城不再遭龙袭和魔物袭扰' },
+  bind: { name: '驭龙契约', level: 3, mana: 20, target: 'self', desc: '你的领地与龙巢相邻且龙还活着时可用：收服巨龙，龙巢变成你的龙骸高地，声望 +20；此后每年可以用 dragon 驱使巨龙（随军出征、焚烧敌城或留城守巢），还能用 dragonkin 把士兵淬炼成龙裔战士' },
 };
 export const SPELL_ORDER = ['bless', 'scry', 'ward', 'blight', 'storm', 'dispel', 'gild', 'quake', 'bind'];
 export const BIND_PRESTIGE = 20;
-export const DRAGON_ATTACK_BONUS = 20;
+// 驭龙之后，巨龙每年只能去一个地方（决策阶段的 dragon 指令）：
+// 随军：跟着你的一路进攻（含讨伐魔物），这一路战力 +join，守军额外折损 joinKill；
+// 焚城：飞去烧一座别的城邦（不限相邻），烧掉它留守兵力的 burnPct（至少 burnMin、最多 burnMax）和粮、金，民心 burnStab；
+//       有结界减半，对方的巨龙在家就把它挡回去；算敌对行为（有和约算背约，停战令期间不行）；
+// 守巢：留在家里，本城各地守军 ×homeDef，龙袭和魔物袭扰绕着走。不写 dragon：有进攻就随兵力最多的一路（首都优先），没有就守巢。
+// 龙裔战士（dragonkin）：有龙的城每年最多把 kinMax 个兵淬炼成龙裔战士，每个 kinGold 金 + kinMana 法力；龙裔战士攻守都算 kinPower 个兵。
+// 驭龙城的首都被攻破时，巨龙认攻破者为新主（龙裔战士随城覆灭）。
+export const DRAGON = { join: 30, joinKill: 0.25, burnPct: 0.3, burnMin: 3, burnMax: 15, burnFood: 12, burnGold: 10, burnStab: -4, homeDef: 1.3, kinGold: 4, kinMana: 2, kinMax: 5, kinPower: 2 };
+export const DRAGON_ATTACK_BONUS = DRAGON.join;
 
 export const ECON = {
   recruitGold: 3,
@@ -133,6 +141,8 @@ export const ECON = {
   growthBase: 0.3,
   growthPerFood: 0.08,
   starvePopPerFood: 0.15,
+  starveDesert: 4, // 断粮时每缺 1 粮逃散 4 个兵（正好是 1 粮养的兵数）
+  starveDesertShare: 0.5, // 缺口的一半由军队承担
   starveStab: -8,
   stabTarget: 50,
   stabPull: 0.15,
@@ -263,6 +273,16 @@ export const MOTIONS = {
   truce: { name: '停战令', target: false, years: 2, desc: '从明年起 2 年：任何城邦不得进攻别国领地、不得对别国施敌对法术（讨伐魔物不受影响）' },
   relief: { name: '赈济', target: true, desc: '立即生效：每座投赞成票的其他城邦向目标送去 6 金（不够就有多少送多少）' },
 };
+
+// 纪元法则（开局可选全局词条）：改变整局经济/军事/奥术节奏，默认 none 保持标准规则不变
+export const ERA_LAWS = {
+  none: { id: 'none', name: '标准纪元', desc: '按群岛古法运行，无额外全局法则' },
+  dragon_tide: { id: 'dragon_tide', name: '龙息狂潮', desc: '龙裔战士淬炼花费（金/法力）减半，鼓励以巨龙和精锐龙裔决胜' },
+  iron_winter: { id: 'iron_winter', name: '铁血寒冬', desc: '全岛粮食产出 −20%，资源紧俏、更考验屯粮外交与以战养战' },
+  golden_sea: { id: 'golden_sea', name: '黄金航路', desc: '通商条约与海上商路金币收益 +50%，商贸与制裁博弈更加激烈' },
+  arcane_surge: { id: 'arcane_surge', name: '秘法潮汐', desc: '全岛法力与研究产出 +30%，奥术竞赛与破法攻防全面提速' },
+};
+export const ERA_LAW_ORDER = ['none', 'dragon_tide', 'iron_winter', 'golden_sea', 'arcane_surge'];
 export const MOTION_ORDER = ['sanction', 'condemn', 'truce', 'relief'];
 export const RESOLVE = { minCities: 3, truceGap: 1, // 停战令期满后至少隔这么多年才能再提
   condemnPrestige: 12, condemnStab: 3, reliefGold: 6, sanctionStab: 2 };

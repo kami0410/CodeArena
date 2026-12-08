@@ -21,8 +21,8 @@
 //   信里宣布要的地加价抢、说了不取的地不当对手、许诺投我的会盟时优先考虑），第二年再用文字回。
 //   每城记一个信用分：说过的话（不取某地、投我一票、不动刀兵）和后来的事实对不上就扣分。
 //   信里可以虚张声势、转移视线，但条约照守：要动手先正式废约。
-import { TERRAIN, BUILDINGS, SPELLS, ECON, MIL, CLAIMABLE, WIN, TAX_ORDER, ARCANE, LIMITS, DRAGON_ATTACK_BONUS, EVENT_FX, FAITH, ALLY } from './constants.js';
-import { alive, owned, adjacentTo, arcaneLevel, has, treatyBetween, treatiesOf, partnerOf, economy, militia, terrainMult, victoryOn, isCouncilYear, nextCouncil, buildLock, housing, capitalOf, bound, allyOf, sanctioned, motionsOpen, activeEdicts, truceOn, cloneState } from './state.js';
+import { TERRAIN, BUILDINGS, SPELLS, ECON, MIL, CLAIMABLE, WIN, TAX_ORDER, ARCANE, LIMITS, DRAGON_ATTACK_BONUS, DRAGON, EVENT_FX, FAITH, ALLY } from './constants.js';
+import { alive, owned, adjacentTo, arcaneLevel, has, treatyBetween, treatiesOf, partnerOf, economy, militia, terrainMult, victoryOn, isCouncilYear, nextCouncil, buildLock, housing, capitalOf, bound, allyOf, sanctioned, motionsOpen, activeEdicts, truceOn, cloneGameState, markReadOnly } from './state.js';
 import { eventsFor, hasGlobal, eventText, severityOfText } from './events.js';
 import { spellCost, validateDecision } from './orders.js';
 import { resolveYear } from './resolve.js';
@@ -46,7 +46,7 @@ function publicOf(state, x) {
     id: x, pop: c.pop, stab: c.stability, prestige: c.prestige, arcane: arcaneLevel(c), buildings: c.buildings,
     dragon: c.dragon, score: c.score, seals: c.seals || 0, asc: c.ascension || 0, renown: c.renown || 0,
     regions: owned(state, x),
-    gold: band(c.gold, 25), food: band(c.food, 20), mana: band(c.mana, 10), troops: band(c.troops, 10),
+    gold: band(c.gold, 25), food: band(c.food, 20), mana: band(c.mana, 10), troops: band(c.troops + (c.dragonkin || 0) * (DRAGON.kinPower - 1), 10), // 龙裔战士顶两个兵：按战力折算
   };
 }
 
@@ -255,6 +255,7 @@ function writeAggr(led) { return Object.entries(led).sort().map(([x, v]) => `${x
 
 // —— 局势分析：两个阶段共用 ——
 function court(state, id, ctx = {}) {
+  markReadOnly(state);
   const me = state.cities[id];
   const mem = readMemo(me.memo);
   const heard = unpackHeard(mem.ib); // 去年来信（learn 会用到；决策阶段会被今年的来信覆盖）
@@ -289,6 +290,15 @@ function court(state, id, ctx = {}) {
   const armsRace = (x) => P[x].troops.lo >= Math.max(25, midT * 2);
   const menace = others.filter((x) => ((aggr(x) && state.year - aggr(x).last <= 3 && (aggr(x).caps >= 2 || owned(state, x).length >= avgLand * 1.4)) || armsRace(x)) && reach(x))
     .sort((a, b) => (P[b].troops.hi || 0) - (P[a].troops.hi || 0));
+  // 野心（开着武功一统时）：八年没对任何人动过兵的城，不按"随时倾巢来攻"去防；天下太平太久（4 年没有地易主）或过了 25 年，就该主动开战、以战养战
+  const passive = (x) => !aggrLed[x];
+  // 众矢之的：兵最少的城（公开情报，人人算出来都一样）——有野心的邻居心照不宣，同一年一起打它，它的守军就被几路分摊
+  const focal = live.filter((x) => owned(state, x).length).map((x) => ({ x, t: x === id ? band(me.troops, 10).mid : P[x].troops.mid, n: owned(state, x).length }))
+    .sort((a, b) => a.t - b.t || a.n - b.n || (a.x < b.x ? -1 : 1))[0]?.x || '';
+  const onlyConquest = victoryOn(state, 'conquest') && !victoryOn(state, 'arcane') && !victoryOn(state, 'renown') && !victoryOn(state, 'council') && !victoryOn(state, 'faith') && !victoryOn(state, 'trade');
+  const ambition = victoryOn(state, 'conquest') && (state.year >= (onlyConquest ? 8 : 25) || (state.year >= 15 && (state.quiet || 0) >= 5)) ? 1 : 0;
+  // 树大招风：朕分数领先、或地盘是平均的 1.4 倍，就会有人专门来打朕（真人最爱打领头的），几家还可能同年一起来
+  const envied = victoryOn(state, 'conquest') && state.year >= 6 && others.length >= 2 && (me.score >= Math.max(...others.map((x) => P[x].score)) || owned(state, id).length >= avgLand * 1.4);
   const trusted = (x) => peace(x) && !mem.foe.includes(x) && !mem.bad.includes(x) && !wary.has(x) && trustOf(mem, x) >= 1 && !conqueror(x);
   const racers = new Set(mem.rc.split('').filter((x) => x !== id)); // 信里说急需法力、冲飞升的
   const promisers = new Set(mem.pv.split('').filter((x) => x !== id)); // 许诺过会盟投我的
@@ -325,7 +335,7 @@ function court(state, id, ctx = {}) {
   else if (on.renown && left >= 8) route = 'renown';
   const phase = gate ? 'ascend' : L >= 3 ? 'save' : 'pre';
 
-  return { state, id, me, mem, live, others, P, e, L, left, ev, rel, regRel, peace, pact, trusted, side, R, on, route, phase, arcaneEta, rivalArcane, myAscRate, income, news, heard, conceded, rejectedLast, wary, racers, promisers, aggr, conqueror, menace, persona: ctx.persona?.p || '', trust: (x) => trustOf(mem, x) };
+  return { state, id, me, mem, live, others, P, e, L, left, ev, rel, regRel, peace, pact, trusted, side, R, on, route, phase, arcaneEta, rivalArcane, myAscRate, income, news, heard, conceded, rejectedLast, wary, racers, promisers, aggr, conqueror, menace, passive, ambition, envied, focal, aggrLed, bled: new Set((ctx.prev?.battles || []).filter((b) => b.attacker && b.defender && b.attacker !== id).map((b) => b.defender)), persona: ctx.persona?.p || '', trust: (x) => trustOf(mem, x) };
 }
 
 // 建了万商港、钱也快攒够的城：不跟它签通商（签了还得再废，白白让它多走一年）
@@ -486,11 +496,13 @@ function diplomacy(state, id, ctx = {}) {
     for (const t of trade) if (offers.length < LIMITS.offers) offers.push(t);
   }
 
-  // 信：朕的口吻。回去年的来信、说去年发生的事、主动合纵拉票（emperor-voice.js）
+  // 信：朕的口吻。回去年的来信、说去年发生的事、主动合纵拉票（emperor-voice.js）。推演模式（ctx.sim）免去造句与读信开销。
   for (let i = offers.length - 1; i >= 0; i--) if (!canDeal(state, id, offers[i].to)) offers.splice(i, 1);
   if (motion) { if (offers.length >= LIMITS.offers) offers.pop(); offers.unshift(motion); }
+  if (ctx.sim) return { messages: [], offers };
   const messages = compose({ ...brief(K, ctx, offers.filter((o) => o.type !== 'motion')), motion });
-  return { messages: messages.slice(0, LIMITS.messages), offers };
+  const liveTo = new Set(K.others);
+  return { messages: messages.filter((m) => liveTo.has(m.to)).slice(0, LIMITS.messages), offers };
 }
 
 function motionPlan(K, ctx) {
@@ -503,6 +515,8 @@ function motionPlan(K, ctx) {
   if (hit.length && strong && motionOk(state, id, 'truce')) return { type: 'motion', motion: 'truce' };
   const conq = K.others.filter((x) => K.conqueror(x)).sort((a, b) => owned(state, b).length - owned(state, a).length)[0];
   if (conq && conq !== allyOf(state, id) && motionOk(state, id, 'sanction', conq)) return { type: 'motion', motion: 'sanction', target: conq };
+  const renownThreat = K.on.renown ? K.others.filter((x) => has(state.cities[x], 'hall') && K.P[x].prestige >= WIN.renownMin * 0.65).sort((a, b) => K.P[b].prestige - K.P[a].prestige)[0] : null;
+  if (renownThreat && renownThreat !== allyOf(state, id) && motionOk(state, id, 'condemn', renownThreat)) return { type: 'motion', motion: 'condemn', target: renownThreat };
   if (threat && threat !== allyOf(state, id) && motionOk(state, id, 'sanction', threat)) return { type: 'motion', motion: 'sanction', target: threat };
   if (lead && lead !== id && lead !== allyOf(state, id) && motionOk(state, id, K.on.renown && has(state.cities[lead], 'hall') ? 'condemn' : 'sanction', lead)) return { type: 'motion', motion: K.on.renown && has(state.cities[lead], 'hall') ? 'condemn' : 'sanction', target: lead };
   return null;
@@ -688,6 +702,28 @@ function dragonAdjacent(K) {
 }
 
 // —— 决策阶段 ——
+// 龙裔战士让兵力打折扣算：每个龙裔战士顶 kinPower 个兵
+function kinM(c) { return c && c.troops > 0 ? 1 + Math.min(1, (c.dragonkin || 0) / c.troops) * (DRAGON.kinPower - 1) : 1; }
+
+// 巨龙去哪：进攻里需要龙的那一路 > 攻首都 > 兵力最多的一路；没进攻时，龙袭年、被人压着打就守巢，
+// 否则烧仇人（打过朕的、滚雪球的、背过约的，没和约、家里没龙守着），征伐那年烧征伐对象
+function dragonPlan(K, out, { raid, threatened, campaign }) {
+  const { state, id, P } = K;
+  const atk = out.attacks.filter((a) => !(truceOn(state) && state.regions[a.region].owner));
+  const key = atk.find((a) => a.dragon) || atk.find((a) => state.regions[a.region].type === 'capital');
+  if (raid && !key) { out.dragon = 'home'; return; } // 龙袭年：龙在家，龙袭就绕道
+  if (atk.length) {
+    const pick = atk.find((a) => a.dragon) || atk.find((a) => state.regions[a.region].type === 'capital') || [...atk].sort((a, b) => b.troops - a.troops)[0];
+    out.dragon = { join: pick.region };
+    return;
+  }
+  if (raid || threatened || truceOn(state)) { out.dragon = 'home'; return; }
+  const cands = K.others.filter((x) => !K.peace(x) && !(P[x].dragon) && (K.mem.foe.includes(x) || K.conqueror(x) || K.menace.includes(x) || !!K.aggr(x) || K.mem.bad.includes(x) || campaign?.x === x));
+  if (!cands.length) { out.dragon = 'home'; return; }
+  cands.sort((a, b) => (campaign?.x === b) - (campaign?.x === a) || P[b].troops.hi - P[a].troops.hi);
+  out.dragon = { burn: cands[0] };
+}
+
 function decideRules(state, id, ctx = {}) {
   const K = court(state, id, ctx);
   const { me, e, L, P, ev } = K;
@@ -790,6 +826,7 @@ function decideRules(state, id, ctx = {}) {
   const capital = capitalOf(state, id);
   const wallsM = has(me, 'walls') ? MIL.wallsMult : MIL.capitalMult;
   let capitalNeed = 0;
+  let guardNeed = 0; // 只防真动过兵的邻居时，首都要留的兵（征伐时用）
   for (const x of K.others) {
     const touches = P[x].regions.some((r) => capital.adj.includes(r.id));
     if (K.menace.includes(x) && !touches) { // 滚雪球的还没挨着首都：按它明年的兵力（再招一年）提前备好
@@ -801,7 +838,7 @@ function decideRules(state, id, ctx = {}) {
     if (!touches) continue;
     // 守约的邻居也防一手：和约挡不住背刺（废约当年动手只是背约罚分），兵力远超我、或收服了巨龙的邻居，
     // 按它兵力区间的下限算——一年就能把首都打穿的话，和约再好也得修城墙、补守军
-    let troops = P[x].troops.hi;
+    let troops = P[x].troops.hi * (K.on.conquest && K.passive(x) && state.year >= 10 ? 0.7 : 1);
     if (K.trusted(x) && !K.aggr(x)) {
       if (!(P[x].troops.lo >= Math.max(20, me.troops * 1.5) || P[x].dragon)) continue;
       troops = P[x].troops.lo;
@@ -809,25 +846,40 @@ function decideRules(state, id, ctx = {}) {
     const pow = troops * MIL.barracksMult * MIL.rollHi + (P[x].dragon ? DRAGON_ATTACK_BONUS : 0);
     const n = Math.ceil((pow * 1.05 / (wallsM * MIL.rollLo) - MIL.capitalMilitiaBase - MIL.capitalMilitiaPerPop * me.pop) / barr);
     capitalNeed = Math.max(capitalNeed, n);
+    if (!K.passive(x) || K.mem.foe.includes(x)) guardNeed = Math.max(guardNeed, n);
   }
   // 边地：不守约的邻居（没和约、动过手、背过约）拿七成兵来打我一块边地，也要打不下来。
   // 想破法的人会先废约，废了约就可能顺手抢地——法力泉丢了，结界也就念不起了
   const borderRegs = owned(state, id).filter((r) => r.type !== 'capital');
-  let regionNeed = 0;
+  let regionNeed = 0, envyNeed = 0, bullyNear = false;
   let aggrNear = false, menaceNear = false;
+  // 签了和约、可兵力远超朕的邻居：和约挡不住背刺（真人签完约照打），按它兵力下限的一半防
+  const armedFriend = (x) => P[x].troops.lo >= Math.max(20, me.troops * 1.3);
   for (const x of K.others) {
-    if (K.trusted(x) && !K.aggr(x)) continue;
+    const friend = K.trusted(x) && !K.aggr(x);
+    if (friend && !armedFriend(x)) continue;
     const near = new Set(P[x].regions.flatMap((r) => r.adj));
     if (!borderRegs.some((r) => near.has(r.id))) continue;
     const ob = has(state.cities[x], 'barracks') ? MIL.barracksMult : 1;
     if (K.aggr(x)) aggrNear = true;
-    const share = K.aggr(x) ? Math.max(TUNE.borderShare, 0.95) : TUNE.borderShare; // 穷兵黩武的人几乎全军出动
+    const bully = !friend && P[x].troops.lo >= Math.max(12, me.troops * 1.8); // 邻居兵力是朕的近两倍：多半是冲朕来的（真人开局就满额招兵猛打）
+    if (bully) bullyNear = true;
+    const share = bully ? 0.95 : friend ? 0.5 * P[x].troops.lo / Math.max(1, P[x].troops.hi) : K.aggr(x) ? Math.max(TUNE.borderShare, 0.95) : K.on.conquest && K.passive(x) && state.year >= 10 ? 0.45 : TUNE.borderShare; // 穷兵黩武的人几乎全军出动；多年按兵不动的邻居只防它一半兵
     const grow = K.menace.includes(x) ? Math.min(Math.round((state.cities[x].pop || 10) * ECON.recruitCapPerPop), 30) : 0; // 滚雪球的人明年还会再招一年兵
     if (grow) menaceNear = true;
     const strike = (P[x].troops.hi + grow) * share * ob * MIL.rollHi + (P[x].dragon ? DRAGON_ATTACK_BONUS : 0);
     regionNeed = Math.max(regionNeed, Math.ceil((strike * 1.05 / MIL.rollLo - MIL.militia) / barr));
   }
-  regionNeed = Math.min(regionNeed, Math.round(me.pop * (menaceNear ? 3.5 : aggrNear ? 2 : 1.5)));
+  regionNeed = Math.min(regionNeed, Math.round(me.pop * (menaceNear ? 3.5 : bullyNear ? 3 : aggrNear ? 2 : 1.5)));
+  // 树大招风：按挨着朕的两家最强（不守约的）同年来打算——守军被两路分摊，总数要够
+  if (K.envied) {
+    const near = new Set(owned(state, id).flatMap((r) => r.adj));
+    const hs = K.others.filter((x) => (!(K.trusted(x) && !K.aggr(x)) || armedFriend(x)) && P[x].regions.some((r) => near.has(r.id)))
+      .map((x) => (K.trusted(x) && !K.aggr(x) ? P[x].troops.lo * 0.6 : P[x].troops.hi) * (has(state.cities[x], 'barracks') ? MIL.barracksMult : 1)).sort((a, b) => b - a);
+    const gang = ((hs[0] || 0) + (hs[1] || 0) * 0.7) * 0.9 * MIL.rollHi;
+    envyNeed = Math.min(Math.ceil((gang * 1.05 / MIL.rollLo - MIL.militia) / barr), Math.round(me.pop * 3));
+    regionNeed = Math.max(regionNeed, envyNeed);
+  }
   homeNeed = Math.max(homeNeed, capitalNeed, regionNeed);
   // 龙袭：守得住就留够兵，守不住就上结界减半损失
   let raidNeed = 0;
@@ -843,7 +895,9 @@ function decideRules(state, id, ctx = {}) {
   // 圣战：派兵换声望，至少派 3 个免得民心 −4
   if (crusadeYear) {
     const spare = me.troops - homeNeed;
-    let send = Math.min(24, spare - 2);
+    // 和约挡不住背刺：挨着有像样兵力的邻居时，圣战最多派四成兵，家里不能空
+    const armedNear = K.others.some((x) => P[x].troops.lo >= Math.max(8, me.troops * 0.5) && P[x].regions.some((r) => r.adj.some((a) => state.regions[a].owner === id)));
+    let send = Math.min(24, spare - 2, armedNear ? Math.floor(me.troops * 0.4) : 99);
     if (send < 3) send = me.troops >= 3 ? 3 : 0;
     out.crusade = Math.max(0, send);
     free -= out.crusade;
@@ -855,8 +909,10 @@ function decideRules(state, id, ctx = {}) {
   const lairs = adjRegs.filter((r) => !r.owner && TERRAIN[r.type].monster && r.type === 'lair').sort((a, b) => K.regRel(a) - K.regRel(b));
   let lairWanted = 0;
   for (const r of lairs) {
-    const need = Math.max(1, Math.ceil((TERRAIN.lair.monster * MIL.rollHi * 1.04) / (barr * MIL.rollLo)) - (me.dragon ? DRAGON_ATTACK_BONUS : 0));
-    if (out.attacks.length < MIL.maxAttacks && free >= need) { out.attacks.push({ region: r.id, troops: need }); free -= need; }
+    // 有龙：巢穴那点魔物龙一口就收拾了，派 2 个兵跟着占地就行（龙随这一路）
+    const withDragon = me.dragon && !out.attacks.some((a) => a.dragon);
+    const need = withDragon ? 2 : Math.max(1, Math.ceil((TERRAIN.lair.monster * MIL.rollHi * 1.04) / (barr * MIL.rollLo * kinM(me))));
+    if (out.attacks.length < MIL.maxAttacks && free >= need) { out.attacks.push({ region: r.id, troops: need, ...(withDragon ? { dragon: true } : {}) }); free -= need; }
     else if (!lairWanted) lairWanted = need;
   }
   // 弱邻：不守约（没有和约）的城，边地守不住就拿下；首都够得着又守不住就一举攻破
@@ -885,6 +941,18 @@ function decideRules(state, id, ctx = {}) {
     out.attacks.push(a);
     free -= a.troops;
   }
+  // 征伐：开着武功一统、天下太平太久——挑最好打的邻居，按寻常运气估它守军，抽调防备安分邻居的兵去打（以战养战）
+  let campaign = null;
+  if (K.ambition && !war.attacks.length && out.attacks.length < MIL.maxAttacks && !raidS && !crusadeYear) {
+    const used = out.attacks.reduce((n, a) => n + a.troops, 0);
+    const guard = Math.max(K.menace.some((x) => P[x].troops.hi >= me.troops * 0.9) ? Math.max(capitalNeed, regionNeed) : guardNeed, Math.ceil(me.troops * 0.2), 4); // 有人在滚雪球：照常防
+    campaign = campaignPlan(K, barr, me.troops - used - guard, L >= SPELLS.storm.level && mana >= spellCost(state, 'storm'));
+    if (campaign?.attack && !out.attacks.some((a) => a.region === campaign.attack.region)) {
+      out.attacks.push(campaign.attack);
+      free -= campaign.attack.troops;
+      if (campaign.stab) for (const type of ['pact']) if (treatyBetween(state, type, id, campaign.x) && !out.cancel.some((c) => c.with === campaign.x && c.type === type)) out.cancel.push({ type, with: campaign.x });
+    }
+  }
 
   // 4. 会盟最先留钱：拉票在付款顺序里排在建造后面，但一枚盟主印、或者拦住别人的第三枚，比什么都要紧
   if (K.on.council && isCouncilYear(state)) {
@@ -903,18 +971,36 @@ function decideRules(state, id, ctx = {}) {
   const recruitStep = () => {
     const rc = has(me, 'barracks') ? ECON.recruitGoldBarracks : ECON.recruitGold;
     const baseline = Math.max(TUNE.troopBase, Math.min(TUNE.troopCap, Math.round(me.pop * TUNE.troopPerPop)));
-    let target = Math.max(baseline, capitalNeed + 4, regionNeed + 2, lairWanted ? lairWanted + 1 : 0, war.wantTroops || 0);
+    let target = Math.max(baseline, capitalNeed + 4, regionNeed + 2, lairWanted ? lairWanted + 1 : 0, war.wantTroops || 0, campaign?.want || 0);
     if (lastYear) target = 0;
     const after = me.troops + (out.recruit || 0) - (out.crusade ? Math.ceil(out.crusade * EVENT_FX.crusadeLoss) : 0);
     if (after >= target) return;
     const cap = Math.floor(me.pop * ECON.recruitCapPerPop) - (out.recruit || 0);
     const popRoom = Math.max(0, Math.floor((me.pop - ECON.claimPop * out.claims.length - ECON.claimMinPop - 0.5) / ECON.recruitPop) - (out.recruit || 0));
-    const foodRoom = Math.max(0, Math.floor(ECON.troopFoodPer * (e.food.net + me.food / 4)), Math.max(capitalNeed, regionNeed) + 2 - after);
+    const starving = me.food + e.food.net < 0;
+    const capEmergency = capitalNeed > after;
+    const foodRoom = starving && !capEmergency
+      ? 0
+      : Math.max(0, Math.floor(ECON.troopFoodPer * (e.food.net + me.food / 4)), Math.max(capitalNeed, regionNeed) + 2 - after);
     const n = Math.min(target - after, cap, popRoom, Math.floor((gold - reserve) / rc), foodRoom);
     if (globalThis.process?.env?.DBG && !K.noLookFlag) console.error('RC', state.year, id, 'menace', K.menace.join(''), 'tgt', target, 'cn', capitalNeed, 'rn', regionNeed, 'after', after, 'cap', cap, 'pop', popRoom, 'gold', gold, reserve, 'food', foodRoom, me.food, e.food.net, 'n', n);
     if (n > 0) { out.recruit = (out.recruit || 0) + n; spend(n * rc); }
   };
-  if (K.menace.length) recruitStep();
+  // 备战优先建关键军需建筑（粮仓防断粮逃兵、兵营 +30% 战力、城墙 +40% 守都），避免"年年招兵一辈子没建筑"的穷兵陷阱
+  if (K.menace.length || bullyNear || (envyNeed && me.troops < envyNeed)) {
+    const safeForBuild = me.troops >= Math.max(12, capitalNeed);
+    const urgentBuild = safeForBuild ? [
+      (e.food.net < 4 || me.food < 16 || state.law === 'iron_winter') && !has(me, 'granary') ? 'granary' : null,
+      me.troops >= 16 && !has(me, 'barracks') ? 'barracks' : null,
+      capitalNeed > me.troops * 0.6 && !has(me, 'walls') ? 'walls' : null,
+    ].find((b) => b && !buildLock(state, id, b) && me.gold >= BUILDINGS[b].gold && gold - reserve >= BUILDINGS[b].gold && mana >= (BUILDINGS[b].mana || 0)) : null;
+    if (urgentBuild) {
+      out.build = urgentBuild;
+      spend(BUILDINGS[urgentBuild].gold);
+      mana -= BUILDINGS[urgentBuild].mana || 0;
+    }
+    recruitStep();
+  }
 
   // 5a. 殖民：地越早拿越值钱（计分、产出、住房、通往法力泉和巢穴的路），有人来抢的先拿，出价压过对手
   const cands = adjRegs.filter((r) => !r.owner && CLAIMABLE.has(r.type)).map((r) => {
@@ -944,7 +1030,7 @@ function decideRules(state, id, ctx = {}) {
   K.mem.cd = Object.values(H).flatMap((h) => h.noBid.filter((r) => !out.claims.some((c) => c.region === r) && adjacentTo(state, id).includes(r) && !state.regions[r].owner).map((r) => h.from + r.slice(1))).join('').slice(0, 12);
 
   // 5b. 建造（校验看年初的钱，付款时排在殖民前面，两样都要在预算里）
-  for (const b of buildPlan(K, threats, capitalNeed, lastYear, excess(), regionNeed)) {
+  if (!out.build) for (const b of buildPlan(K, threats, capitalNeed, lastYear, excess(), regionNeed)) {
     const d = BUILDINGS[b];
     if (has(me, b) || buildLock(state, id, b)) continue;
     if (me.gold < d.gold || me.mana < d.mana) continue;
@@ -985,6 +1071,8 @@ function decideRules(state, id, ctx = {}) {
     mana -= cost;
     return true;
   };
+  // 征伐那年先降雷霆风暴：守军战前折两成
+  if (campaign?.attack && campaign.storm) cast('storm', campaign.x);
   // 结界：龙袭、有人可能破法（星门进度不小，或者今年就要飞升）、首都告急
   if (hasGate(state, me)) {
     const capable = dispelThreat(K);
@@ -1050,6 +1138,16 @@ function decideRules(state, id, ctx = {}) {
   }
   if (want > 0) { out.research = want; mana -= want; }
 
+  // 6b. 巨龙：随军、焚城或守巢；有闲钱闲法力就淬炼龙裔战士
+  if (me.dragon) {
+    dragonPlan(K, out, { raid: !!ev.raid, threatened: capitalNeed > me.troops * 0.8 || bullyNear || menaceNear, campaign });
+    const room = Math.max(0, me.troops - (me.dragonkin || 0));
+    const manaFree = mana - (arcane && !hasGate(state, me) ? 10 : 0);
+    const n = lastYear ? 0 : Math.min(DRAGON.kinMax, room, Math.floor((excess() - 15) / DRAGON.kinGold), Math.floor(manaFree / DRAGON.kinMana));
+    if (n > 0) { out.dragonkin = n; gold -= n * DRAGON.kinGold; mana -= n * DRAGON.kinMana; }
+  }
+  for (const a of out.attacks) delete a.dragon;
+
   // 7. 备忘录
   K.mem.ib = packHeard(H);
   K.mem.qt = packQuotes(H);
@@ -1076,6 +1174,7 @@ function decideRules(state, id, ctx = {}) {
     }
     if (preach.length) out.preach = preach;
   }
+  if (truceOn(state)) out.attacks = out.attacks.filter((a) => !state.regions[a.region].owner); // 停战令：别国的地一块都不能打
   return clean(out);
 }
 
@@ -1088,9 +1187,11 @@ function clean(out) {
 
 // budget：除去必要开销后能花的钱；excess：飞升路线下超出星门那笔钱的部分
 function wantFestival(K, budget, excess, lastYear) {
-  const { me } = K;
+  const { me, state } = K;
   if (budget < ECON.festivalGold) return false;
   if (lastYear) return true;
+  // 敌方建了朝觐大殿且声望逼近 1.5× 万邦来朝门槛：立即办庆典抬高己方声望、直接破其倍数！
+  if (K.on.renown && K.others.some((x) => has(state.cities[x], 'hall') && K.P[x].prestige >= Math.max(WIN.renownMin * 0.7, me.prestige * (WIN.renownRatio - 0.15)))) return true;
   if (K.route === 'arcane') return excess >= ECON.festivalGold + TUNE.festArcane || (me.stability < 40 && excess >= ECON.festivalGold);
   if (K.route === 'renown') return budget >= ECON.festivalGold + 10;
   return budget >= ECON.festivalGold + TUNE.festScore;
@@ -1213,7 +1314,9 @@ function warPlan(K, free, barr) {
   const { state, id, me, P } = K;
   const attacks = [];
   let wantTroops = 0;
-  const myPow = (n) => n * barr * MIL.rollLo + (me.dragon ? DRAGON_ATTACK_BONUS : 0);
+  // 巨龙一年只随一路：每个目标算两遍（有龙 / 没龙），挑中的第一路带上龙
+  const myPow = (n, d = false) => n * barr * MIL.rollLo * kinM(me) + (d ? DRAGON.join : 0);
+  let dragonFree = !!me.dragon && !K.dragonBusy;
   const adj = new Set(adjacentTo(state, id));
   // 库里闲钱多（星门的钱已留出）：拿钱养兵，去夺敌人的法力泉——法力才是飞升的瓶颈
   const gateTarget = K.route === 'arcane' && !hasGate(state, me) ? ['tower', 'library', 'gate'].reduce((n, b) => n + (has(me, b) ? 0 : BUILDINGS[b].gold), 0) : 0;
@@ -1221,7 +1324,7 @@ function warPlan(K, free, barr) {
   const targets = [];
   for (const x of K.others) {
     // 帝王不受和约束缚：有和约的也算进来，只是背约要付代价（声望、民心、全岛记仇），值得才动手
-    const stab = K.peace(x) ? betrayCost(K, x) : 0;
+    const stab = K.peace(x) ? betrayCost(K, x) * (K.ambition ? 0.4 : 1) : 0;
     if (stab === Infinity) continue;
     const p = P[x];
     const ob = has(state.cities[x], 'barracks') ? MIL.barracksMult : 1;
@@ -1233,27 +1336,77 @@ function warPlan(K, free, barr) {
       const ag = K.aggr(x);
       const home = ag && state.year - ag.last <= 1 && ag.ratio >= 5 ? 1 - 0.8 * ag.ratio / 10 : 1;
       const def = (p.troops.hi * home * ob + militia(state, r)) * terrainMult(state, r) * MIL.rollHi * 1.3; // 他可能上结界
-      let n = 1;
+      let n = 1, nd = 1;
       while (myPow(n) <= def * 1.05 && n <= free) n++;
-      const gain = isCap ? 120 : 10 + regionWorth(K, r);
+      if (dragonFree) while (myPow(nd, true) <= def * 1.05 && nd <= free) nd++;
+      else nd = n;
+      // 残城的首都：拿下就灭国，它的地全归我；缺粮时粮地更值钱（以战养战）
+      const weakCity = isCap && owned(state, x).length <= 2;
+      const hungry = K.e.food.net < 0 || me.food < 5;
+      const gain = isCap ? (weakCity ? 200 : 120) : 10 + regionWorth(K, r) + (hungry ? (TERRAIN[r.type].food || 0) * 3 : 0) + (K.ambition ? 6 : 0);
       const losses = Math.ceil(n * MIL.winAtkLoss * Math.min(1, def / Math.max(1, myPow(n))));
-      targets.push({ x, r, n, isCap, gain, losses, stab, val: gain - losses * 4 - (K.pact(x) ? 8 : 0) - stab });
+      targets.push({ x, r, n, nd, isCap, gain, losses, stab, val: gain - losses * 4 - (K.pact(x) ? 8 : 0) - stab });
     }
   }
   targets.sort((a, b) => b.val - a.val || K.regRel(a.r) - K.regRel(b.r));
-  for (const t of targets) {
+  for (const t0 of targets) {
     if (attacks.length >= MIL.maxAttacks) break;
+    const withDragon = dragonFree && t0.nd < t0.n;
+    const t = withDragon ? { ...t0, n: t0.nd } : t0;
     if (t.val <= 0) continue;
     // 敌人只是没签和约（还没动过手）：只打稳赢、而且划算的；打过我的：照打
     const hostile = K.mem.foe.includes(t.x) || K.mem.py === t.x || K.conqueror(t.x);
-    if (!hostile && !t.isCap && t.n > me.troops * (rich ? 0.8 : 0.5)) continue;
+    if (!hostile && !t.isCap && t.n > me.troops * (rich || K.ambition ? 0.8 : 0.5)) continue;
     if (t.stab && (t.n > free || attacks.some((a) => state.regions[a.region].owner !== t.x && K.peace(state.regions[a.region].owner)))) continue; // 背约只打眼下就打得下的，一年只背一家
-    if (t.n <= free) { attacks.push({ region: t.r.id, troops: t.n }); free -= t.n; }
+    if (t.n <= free) { attacks.push({ region: t.r.id, troops: t.n, ...(withDragon ? { dragon: true } : {}) }); free -= t.n; if (withDragon) dragonFree = false; }
     else if (K.mem.py === t.x && !t.isCap && t.n <= me.troops + me.pop * 0.4) wantTroops = Math.max(wantTroops, t.n + 3);
     else if (rich && !t.isCap && (t.r.type === 'spring' || t.r.type === 'dragonfell') && t.n <= me.troops + me.pop * 0.8) wantTroops = Math.max(wantTroops, t.n + 3);
     else if (t.isCap && t.n <= me.troops + me.pop * 0.5) wantTroops = Math.max(wantTroops, t.n + 4); // 明年招得齐才去攒，不和守城的人搞军备竞赛
   }
   return { attacks, wantTroops };
+}
+
+// 征伐：武功一统开着、天下太平太久时，主动挑最好打的邻居开战。
+// 不再按"对方倾巢 + 最差运气 + 他上结界"去估（那样势均力敌时永远打不起来），而按它兵力区间中值、寻常运气估；
+// 去年刚被别人打过的城兵力折损、守军还可能被几路分摊，优先打它；残城首都拿下就灭国，最值钱
+function campaignPlan(K, barr, avail, stormOk) {
+  const { state, id, me, P } = K;
+  if (truceOn(state) || hasGate(state, me) || (K.route === 'arcane' && K.arcaneEta <= 5)) return null;
+  const adj = new Set(adjacentTo(state, id));
+  const hungry = K.e.food.net < 0 || me.food < 5;
+  let best = null, want = 0;
+  for (const x of K.others) {
+    const stab = K.peace(x) ? betrayCost(K, x) * 0.4 : 0;
+    if (stab === Infinity) continue;
+    const p = P[x], c = state.cities[x];
+    const ob = has(c, 'barracks') ? MIL.barracksMult : 1;
+    const bled = K.bled.has(x) ? 0.8 : 1;
+    const ward = p.arcane >= SPELLS.ward.level && p.mana.hi >= spellCost(state, 'ward') ? 1.15 : 1;
+    const storm = stormOk && ward === 1 ? 0.8 : 1;
+    const mid = (p.troops.lo + p.troops.hi) / 2;
+    // 众矢之的：别的邻居多半同年也来打它（打过仗的算一路，安分的算三分之一路，各出一半兵）
+    let extra = 0;
+    if (x === K.focal) {
+      const near = new Set(p.regions.flatMap((r) => r.adj));
+      for (const y of K.others) if (y !== x && owned(state, y).some((r) => near.has(r.id))) extra += (K.aggrLed[y] ? 1 : 0.35) * 0.5 * P[y].troops.mid * (has(state.cities[y], 'barracks') ? MIL.barracksMult : 1);
+    }
+    for (const r of p.regions) {
+      if (!adj.has(r.id)) continue;
+      const isCap = r.type === 'capital';
+      const def0 = (mid * bled * storm * ob + militia(state, r)) * terrainMult(state, r) * ward;
+      let n = Math.max(3, Math.ceil(def0 * 1.12 / barr) + 1);
+      if (extra) for (let k = 0; k < 4; k++) { const share = (n * barr) / (n * barr + extra); n = Math.max(3, Math.ceil(((mid * bled * storm * ob * share + militia(state, r)) * terrainMult(state, r) * ward) * 1.12 / barr) + 1); }
+      // 有龙随军：龙顶掉一截守军，龙裔战士一个顶俩
+      if (me.dragon && !K.dragonBusy) n = Math.max(3, Math.ceil(Math.max(0, n * barr - DRAGON.join * 0.9) / (barr * kinM(me))) + 1);
+      const weakCity = isCap && p.regions.length <= 2;
+      const gain = isCap ? (weakCity ? 200 : 90) : 14 + regionWorth(K, r) + (hungry ? (TERRAIN[r.type].food || 0) * 3 : 0);
+      const val = gain - n * 0.25 - stab - (K.pact(x) ? 6 : 0) + (K.bled.has(x) ? 8 : 0) + (K.mem.foe.includes(x) ? 6 : 0);
+      if (val <= 0) continue;
+      if (n > avail) { if (n <= me.troops + me.pop * 0.5) want = Math.max(want, n + Math.ceil(me.troops * 0.2) + 2); continue; }
+      if (!best || val > best.val) best = { x, attack: { region: r.id, troops: Math.min(avail, n + 2), ...(me.dragon ? { dragon: true } : {}) }, val, stab, storm: storm < 1 };
+    }
+  }
+  return best ? { ...best, want } : { want };
 }
 
 // 背刺：有和约的邻居，手里的兵现在就拿得下它一块地——不废约、不给它一年备战，直接偷袭。
@@ -1352,7 +1505,7 @@ function memoText(K, out) {
 // —— 远见：规则先拿出一套方案，再试几种改法（税率高低、建不建、招不招兵、学院、庆典、殖民），
 // 每种都在"朕眼中的局面"里推演一年（别家的金币、法力、兵力只用区间中值，骰子换成朕自己猜的），
 // 用价值网络给推演后的局面打分，挑胜算最高的那套。没有训练好的网络时只用规则。
-const LOOK = { samples: 1, margin: 0.02, depth: 3, steps: 1, worlds: 0, oppModel: globalThis.process?.env?.EMP_OPP === '0' ? 0 : 1 };
+const LOOK = { samples: 1, margin: 0.02, depth: 0, steps: 1, beam: 2, worlds: 0, oppModel: globalThis.process?.env?.EMP_OPP === '0' ? 0 : 1 };
 const RULES_ONLY = new Proxy({}, { get: () => ({ diplomacy, decide: (st, x, c) => decideRules(st, x, { ...c, noLook: true }) }) });
 // 对手建模：推演里把"穷兵黩武"的人换成好战模型——照规则过日子，再拿八成五的兵打它最好欺负的邻地（背约照打）
 function warlikeDecide(st, x, c) {
@@ -1387,7 +1540,7 @@ function warlikeSet(state, id, prev) {
 export function lookTune(o) { Object.assign(LOOK, o); return LOOK; }
 // 信息集采样（思路参考 OpenSpiel 的 IS-MCTS）：对手的金粮法兵只看得到区间，k=0 取区间中点，k>0 在区间里随机取一个"可能的世界"
 function belief(state, id, k = 0) {
-  const b = cloneState(state);
+  const b = cloneGameState(state);
   const R = k ? rng(state.seed, 'belief', state.year, id, k) : null;
   const mid = (v, step) => Math.floor(v / step) * step + (R ? R.int(0, step - 1) : Math.floor((step - 1) / 2));
   for (const x of b.ids) {
@@ -1402,7 +1555,7 @@ function belief(state, id, k = 0) {
 function variants(base, state, id) {
   const me = state.cities[id];
   const out = [base];
-  const with_ = (patch) => { const v = { ...cloneState(base), ...patch }; for (const k of Object.keys(v)) if (v[k] === undefined) delete v[k]; out.push(v); };
+  const with_ = (patch) => { const v = { ...base, ...patch }; for (const k of Object.keys(v)) if (v[k] === undefined) delete v[k]; out.push(v); };
   const ti = TAX_ORDER.indexOf(base.tax || me.tax);
   if (ti > 0) with_({ tax: TAX_ORDER[ti - 1] });
   if (ti >= 0 && ti < TAX_ORDER.length - 1) with_({ tax: TAX_ORDER[ti + 1] });
@@ -1451,11 +1604,19 @@ function variants(base, state, id) {
   // 出价加码：殖民 +6、学院 +12
   if (base.claims?.length) with_({ claims: base.claims.map((c) => ({ ...c, bid: c.bid + 6 })) });
   if (base.academy_bid) with_({ academy_bid: base.academy_bid + 12 });
+  // 巨龙：守巢 / 烧兵最多的两个邻居
+  if (me.dragon) {
+    if (base.dragon !== 'home') with_({ dragon: 'home' });
+    if (!truceOn(state)) for (const x of alive(state).filter((y) => y !== id && !state.cities[y].dragon && !bound(state, id, y)).sort((a, b) => state.cities[b].score - state.cities[a].score).slice(0, 2)) {
+      if (base.dragon?.burn !== x) with_({ dragon: { burn: x } });
+    }
+  }
   // 税率跳两档、招兵加倍
   if (base.recruit) with_({ recruit: base.recruit * 2 });
   return out;
 }
 function decide(state, id, ctx = {}) {
+  markReadOnly(state);
   const base = decideRules(state, id, ctx);
   if (ctx.noLook || !hasNet() || state.over) return base;
   const offers = ctx.offers || [];
@@ -1464,44 +1625,67 @@ function decide(state, id, ctx = {}) {
   const worlds = [];
   for (let k = 0; k < LOOK.samples; k++) {
     const b = LOOK.worlds ? belief(state, id, k) : (worlds[0]?.b || belief(state, id));
+    markReadOnly(b);
     const opp = {};
     if (LOOK.worlds || !k) for (const x of alive(b)) {
       if (x === id) continue;
-      opp[x] = validateDecision(b, x, warlike.has(x) ? warlikeDecide(b, x, ctx) : decideRules(b, x, { ...ctx, noLook: true }), offers).value;
+      const octx = { phase: 'decision', prev: ctx.prev, offers, noLook: true, sim: true };
+      opp[x] = validateDecision(b, x, warlike.has(x) ? warlikeDecide(b, x, octx) : decideRules(b, x, octx), offers).value;
     }
     worlds.push({ b, opp: LOOK.worlds || !k ? opp : worlds[0].opp });
   }
-  const score = (v) => {
-    const chk = validateDecision(state, id, v, offers);
-    if (chk.rejects.length && v !== base) return null;
+  const evalDeep = (cand) => {
+    if (LOOK.depth <= 0) return cand.v1;
     let sc = 0;
     for (let k = 0; k < LOOK.samples; k++) {
-      const { b, opp } = worlds[k];
-      const s = { ...b, seed: `${b.seed}|朕猜${k}` };
-      const r = resolveYear(s, { offers, decisions: { ...opp, [id]: chk.value } });
-      let st = r.state, prev = r.record;
-      for (let d = 0; d < LOOK.depth && !st.over; d++) { const q = playYear(st, agents, prev); st = q.state; prev = q.record; }
+      let st = cand.rs[k].state, prev = cand.rs[k].record;
+      for (let d = 0; d < LOOK.depth && !st.over; d++) { const q = playYear(st, agents, prev, { sim: true }); st = q.state; prev = q.record; markReadOnly(st); }
       sc += value(st, id);
     }
     return sc / LOOK.samples;
   };
-  let best = null;
-  for (const v of variants(base, state, id)) {
-    const sc = score(v);
-    if (sc == null) continue;
-    if (!best || sc > best.sc + (best.v === base ? LOOK.margin : 0)) best = { v, sc };
-  }
+  const pickBest = (list, seenKeys) => {
+    const cands = [];
+    for (const v of list) {
+      const chk = validateDecision(state, id, v, offers);
+      if (chk.rejects.length && v !== base) continue;
+      const key = JSON.stringify(chk.value);
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      const rs = [];
+      let v1 = 0;
+      for (let k = 0; k < LOOK.samples; k++) {
+        const { b, opp } = worlds[k];
+        const s = { ...b, seed: `${b.seed}|朕猜${k}` };
+        const r = resolveYear(s, { offers, decisions: { ...opp, [id]: chk.value }, sim: LOOK.depth <= 0 });
+        markReadOnly(r.state);
+        if (LOOK.depth > 0) rs.push(r);
+        v1 += value(r.state, id);
+      }
+      cands.push({ v, key, rs, v1: v1 / LOOK.samples });
+    }
+    if (!cands.length) return null;
+    // 两阶段筛选：先用 1 年结算 + 价值网络初筛，只对 base + 最有希望的前 beam 个方案做多回合深推演
+    let finalists = cands;
+    if (LOOK.depth > 0 && LOOK.beam > 0 && cands.length > LOOK.beam + 1) {
+      const head = cands[0].v === base ? [cands[0]] : [];
+      const rest = (head.length ? cands.slice(1) : cands).sort((a, b) => b.v1 - a.v1).slice(0, LOOK.beam);
+      finalists = [...head, ...rest];
+    }
+    let best = null;
+    for (const c of finalists) {
+      const sc = evalDeep(c);
+      if (!best || sc > best.sc + (best.v === base ? LOOK.margin : 0)) best = { v: c.v, sc };
+    }
+    return best;
+  };
+  const seenKeys = new Set();
+  let best = pickBest(variants(base, state, id), seenKeys) || { v: base, sc: 0 };
   // 第二步：在选中的改法上再叠一步（贪心），比如"加税 + 不建造"
   for (let step = 1; step < LOOK.steps && best.v !== base; step++) {
     const from = best;
-    const seen = new Set([JSON.stringify(base), JSON.stringify(from.v)]);
-    for (const v of variants(from.v, state, id).slice(1)) {
-      const key = JSON.stringify(v);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const sc = score(v);
-      if (sc != null && sc > best.sc + LOOK.margin / 2) best = { v, sc };
-    }
+    const next = pickBest(variants(from.v, state, id).slice(1), seenKeys);
+    if (next && next.sc > best.sc + LOOK.margin / 2) best = next;
     if (best === from) break;
   }
   if (process.env.LDBG) console.error('look', state.year, id, best.v === base ? 'base' : JSON.stringify(Object.fromEntries(Object.entries(best.v).filter(([k, x]) => JSON.stringify(x) !== JSON.stringify(base[k])))), best.sc.toFixed(3));
